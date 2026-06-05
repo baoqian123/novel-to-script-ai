@@ -45,9 +45,19 @@
           <span class="dot" :class="scriptsOk ? 'ok' : ''"></span>
         </router-link>
 
+        <router-link :to="`/project/${projectId}/compare`" class="nav-item" active-class="active">
+          <el-icon><View /></el-icon>
+          <span>原文对比</span>
+        </router-link>
+
         <router-link :to="`/project/${projectId}/export`" class="nav-item" active-class="active">
           <el-icon><Download /></el-icon>
           <span>导出剧本</span>
+        </router-link>
+
+        <router-link :to="`/project/${projectId}/print`" class="nav-item" active-class="active">
+          <el-icon><Printer /></el-icon>
+          <span>打印 PDF</span>
         </router-link>
       </template>
     </nav>

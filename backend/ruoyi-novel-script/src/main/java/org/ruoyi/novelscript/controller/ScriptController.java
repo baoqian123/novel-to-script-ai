@@ -86,4 +86,16 @@ public class ScriptController {
         scriptService.extractCharacters(projectId);
         return "角色提取完成";
     }
+
+    /** 获取版本快照 */
+    @GetMapping("/{scriptId}/snapshots")
+    public List<Map<String, String>> getSnapshots(@PathVariable Long scriptId) {
+        return scriptService.getSnapshots(scriptId);
+    }
+
+    /** 回滚到指定快照 */
+    @PostMapping("/{scriptId}/rollback/{index}")
+    public Script rollbackSnapshot(@PathVariable Long scriptId, @PathVariable int index) {
+        return scriptService.rollbackSnapshot(scriptId, index);
+    }
 }

@@ -50,6 +50,18 @@ const routes = [
     name: 'Export',
     component: () => import('@/views/ExportView.vue'),
     meta: { title: '导出' }
+  },
+  {
+    path: '/project/:id/print',
+    name: 'Print',
+    component: () => import('@/views/PrintView.vue'),
+    meta: { title: '打印' }
+  },
+  {
+    path: '/project/:id/compare',
+    name: 'Compare',
+    component: () => import('@/views/CompareView.vue'),
+    meta: { title: '对比' }
   }
 ]
 

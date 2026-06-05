@@ -46,6 +46,9 @@ public class Script {
     /** AI 监督审核自动修正次数 */
     private Integer fixCount;
 
+    /** 版本快照 JSON: [{"time":"...","content":"..."},...] */
+    private String snapshots;
+
     private LocalDateTime createTime;
 
     private LocalDateTime updateTime;

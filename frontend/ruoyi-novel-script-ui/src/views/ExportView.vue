@@ -6,6 +6,7 @@
         <div style="display:flex;gap:8px">
           <el-button type="primary" @click="handleExportYaml">📦 导出全部 YAML</el-button>
           <el-button @click="handleExportText">📄 导出全部 TXT</el-button>
+          <el-button type="warning" @click="$router.push(`/project/${projectId}/print`)">🖨️ 打印 PDF</el-button>
         </div>
       </div>
 

@@ -31,4 +31,10 @@ public interface IScriptService {
 
     /** 提取角色信息 */
     void extractCharacters(Long projectId);
+
+    /** 获取快照 */
+    List<Map<String, String>> getSnapshots(Long scriptId);
+
+    /** 回滚快照 */
+    Script rollbackSnapshot(Long scriptId, int index);
 }

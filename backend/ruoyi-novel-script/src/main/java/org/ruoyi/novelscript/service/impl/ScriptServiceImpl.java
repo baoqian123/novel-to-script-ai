@@ -40,8 +40,8 @@ public class ScriptServiceImpl implements IScriptService {
 
     @Override
     @Transactional
-    public List<Script> generateScript(Long projectId, int episodeCount, Map<String, Object> config) {
-        log.info("[Script] 开始生成剧本: projectId={}, episodeCount={}", projectId, episodeCount);
+    public List<Script> generateScript(Long projectId, int targetTotalEpisodes, Map<String, Object> config) {
+        log.info("[Script] 开始生成剧本: projectId={}, targetTotal={}", projectId, targetTotalEpisodes);
 
         Project project = projectMapper.selectById(projectId);
         if (project == null) throw new RuntimeException("项目不存在");
@@ -50,20 +50,35 @@ public class ScriptServiceImpl implements IScriptService {
         List<NovelEvent> allEvents = eventMapper.selectByProjectId(projectId);
         if (allEvents.isEmpty()) throw new RuntimeException("请先完成事件提取");
 
-        // 2. 生成故事骨架（阶段1）
-        String skeleton = scriptAgent.generateStorySkeleton(allEvents, config);
-        log.info("[Script] 故事骨架生成完成, 长度={}字", skeleton.length());
+        // 2. 检查已有剧本，增量生成
+        List<Script> existingScripts = scriptMapper.selectByProjectId(projectId);
+        int startEp = existingScripts.isEmpty() ? 1 : existingScripts.size() + 1;
+        if (startEp > targetTotalEpisodes) {
+            log.info("[Script] 所有集数已生成完毕，跳过");
+            return existingScripts;
+        }
+        log.info("[Script] 增量生成: 已有{}集, 从第{}集开始, 目标{}集", existingScripts.size(), startEp, targetTotalEpisodes);
 
-        // 3. 获取角色列表
+        // 3. 生成故事骨架（已有剧本则复用，避免重复调用 LLM）
+        String skeleton;
+        if (existingScripts.isEmpty()) {
+            skeleton = scriptAgent.generateStorySkeleton(allEvents, config);
+            log.info("[Script] 故事骨架生成完成, 长度={}字", skeleton.length());
+        } else {
+            skeleton = null; // 增量时不重新生成骨架
+            log.info("[Script] 增量模式，复用已有骨架");
+        }
+
+        // 4. 获取角色列表
         List<NovelCharacter> characters = characterMapper.selectByProjectId(projectId);
 
-        // 4. 按集分配事件并生成剧本（阶段3）
-        int eventsPerEpisode = (int) Math.ceil((double) allEvents.size() / episodeCount);
+        // 5. 按集分配事件并生成剧本
+        int eventsPerEpisode = (int) Math.ceil((double) allEvents.size() / targetTotalEpisodes);
 
-        List<Script> scripts = new ArrayList<>();
-        String previousSummary = null;
+        List<Script> scripts = new ArrayList<>(existingScripts);
+        String previousSummary = existingScripts.isEmpty() ? null : existingScripts.get(existingScripts.size() - 1).getSummary();
 
-        for (int ep = 1; ep <= episodeCount; ep++) {
+        for (int ep = startEp; ep <= targetTotalEpisodes; ep++) {
             int fromIdx = (ep - 1) * eventsPerEpisode;
             int toIdx = Math.min(ep * eventsPerEpisode, allEvents.size());
             List<NovelEvent> epEvents = allEvents.subList(fromIdx, toIdx);
@@ -136,14 +151,43 @@ public class ScriptServiceImpl implements IScriptService {
     public Script updateScript(Long scriptId, String content) {
         Script script = scriptMapper.selectById(scriptId);
         if (script == null) throw new RuntimeException("剧本不存在");
-
+        // 存快照
+        String oldSnaps = script.getSnapshots();
+        List<Map<String, String>> snaps = new java.util.ArrayList<>();
+        if (oldSnaps != null && !oldSnaps.isEmpty()) {
+            try { snaps = objectMapper.readValue(oldSnaps, new com.fasterxml.jackson.core.type.TypeReference<>() {}); } catch (Exception e) {}
+        }
+        snaps.add(Map.of("time", LocalDateTime.now().toString(), "content", script.getContent()));
+        try { script.setSnapshots(objectMapper.writeValueAsString(snaps)); } catch (Exception e) {}
         script.setContent(content);
         script.setStatus("reviewed");
-
         // 重新生成 YAML
         Map<String, Object> yamlMap = YamlScriptUtil.scriptToYamlMap(script);
         script.setContentYaml(YamlScriptUtil.toYamlString(yamlMap));
+        scriptMapper.updateById(script);
+        return script;
+    }
 
+    /** 获取版本快照列表 */
+    public List<Map<String, String>> getSnapshots(Long scriptId) {
+        Script script = scriptMapper.selectById(scriptId);
+        if (script == null) return List.of();
+        String json = script.getSnapshots();
+        if (json == null || json.isEmpty()) return List.of();
+        try { return objectMapper.readValue(json, new com.fasterxml.jackson.core.type.TypeReference<>() {}); }
+        catch (Exception e) { return List.of(); }
+    }
+
+    /** 回滚到指定快照 */
+    public Script rollbackSnapshot(Long scriptId, int snapshotIndex) {
+        Script script = scriptMapper.selectById(scriptId);
+        if (script == null) throw new RuntimeException("剧本不存在");
+        var snaps = getSnapshots(scriptId);
+        if (snapshotIndex < 0 || snapshotIndex >= snaps.size()) throw new RuntimeException("快照不存在");
+        script.setContent(snaps.get(snapshotIndex).get("content"));
+        script.setStatus("reviewed");
+        Map<String, Object> yamlMap = YamlScriptUtil.scriptToYamlMap(script);
+        script.setContentYaml(YamlScriptUtil.toYamlString(yamlMap));
         scriptMapper.updateById(script);
         return script;
     }
