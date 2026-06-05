@@ -26,7 +26,14 @@ public class YamlScriptUtil {
         new YAMLFactory()
             .disable(YAMLGenerator.Feature.WRITE_DOC_START_MARKER)
             .enable(YAMLGenerator.Feature.MINIMIZE_QUOTES)
+            .disable(YAMLGenerator.Feature.SPLIT_LINES)       // 防止长文本被拆分
     );
+
+    static {
+        // 强制 UTF-8 编码，禁用 GBK/ASCII，防止中文变成转义序列或乱码
+        yamlMapper.configure(com.fasterxml.jackson.core.json.JsonReadFeature.ALLOW_UNESCAPED_CONTROL_CHARS.mappedFeature(), true);
+        yamlMapper.configure(com.fasterxml.jackson.core.json.JsonWriteFeature.ESCAPE_NON_ASCII.mappedFeature(), false);
+    }
 
     /**
      * 将 Script 实体转为 YAML 格式的结构化 Map

@@ -164,32 +164,42 @@ async function restoreSnapshot(idx) {
 const streaming = ref(false)
 const streamResult = ref('')
 const streamEpisode = ref('')
+let currentEp = 1
 
 async function handleStreamGenerate() {
-  streaming.value = true; streamResult.value = ''; streamEpisode.value = '第' + episodeCount.value + '集...'
+  streaming.value = true; streamResult.value = ''; currentEp = 1
+  streamEpisode.value = '共' + episodeCount.value + '集，正在生成...'
   const config = {
     totalEpisodes: episodeCount.value, episodeDuration: episodeDuration.value,
     artStyle: artStyle.value, strategy: strategy.value
   }
-  try {
-    const res = await fetch('/api/novel-script/script/generate-stream', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ projectId, episodeNum: 1, totalEpisodes: episodeCount.value, config })
-    })
-    const reader = res.body.getReader(); const decoder = new TextDecoder()
+  for (let ep = 1; ep <= episodeCount.value; ep++) {
+    if (!streaming.value) break
+    streamEpisode.value = '第' + ep + '/' + episodeCount.value + '集...'
+    try {
+      const res = await fetch('/api/novel-script/script/generate-stream', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ projectId, episodeNum: ep, totalEpisodes: episodeCount.value, config })
+      })
+    const reader = res.body.getReader(); const decoder = new TextDecoder('utf-8', { stream: true })
+    let buffer = ''
     while (true) {
       const { done, value } = await reader.read()
       if (done) break
-      const text = decoder.decode(value)
-      for (const line of text.split('\n')) {
+      buffer += decoder.decode(value, { stream: true })
+      const lines = buffer.split('\n'); buffer = lines.pop() || ''
+      for (const line of lines) {
         if (line.startsWith('event:chunk')) continue
         if (line.startsWith('event:start')) { streamEpisode.value = line.replace('data:',''); continue }
-        if (line.startsWith('event:done')) { streamResult.value += '\n\n✅ 生成完成'; await store.fetchScripts(projectId); break }
+        if (line.startsWith('event:done')) { streamResult.value += '\n\n✅ 第' + (currentEp+1) + '集完成'; currentEp++; continue }
         if (line.startsWith('event:error')) { streamResult.value += '\n❌ ' + line.replace('data:',''); break }
         if (line.startsWith('data:')) streamResult.value += line.substring(5)
       }
     }
-  } catch(e) { streamResult.value += '\n❌ 连接中断: ' + e.message }
+      } catch(e) { streamResult.value += '\n❌ 中断: ' + e.message; break }
+    }
+    streamResult.value += '\n\n--- 全部完成 ---'
+    await store.fetchScripts(projectId)
   streaming.value = false
 }
 

@@ -63,7 +63,9 @@ public class ScriptGenerateAgent {
         sb.append("【事件】\n").append(eventsText).append("\n\n【角色】\n").append(charsText).append("\n\n");
         if (skeleton != null) sb.append("【骨架】\n").append(skeleton.length() > 2000 ? skeleton.substring(0, 2000) : skeleton).append("\n\n");
         sb.append("【原著】\n").append(sourceText);
-        String resp = llm.chat(skill, sb.toString());
+        // 硬性约束：只输出简体国标常用汉字 + 标准中文标点，禁用生僻异体字、全角特殊符号、emoji、不可见字符
+        sb.append("\n\n【硬性约束】只使用简体中文国标常用汉字（GB2312/GBK范围内的CJK统一汉字）和标准中文标点，不要输出任何生僻字、异体字、全角英文、emoji表情、私用区字符、零宽字符、控制字符。");
+        String resp = sanitizeChinese(llm.chat(skill, sb.toString()));
 
         ScriptResult r = new ScriptResult();
         r.episodeNum = epNum; r.episodeTitle = epTitle; r.fullContent = resp;
@@ -76,5 +78,29 @@ public class ScriptGenerateAgent {
     public static class ScriptResult {
         private int episodeNum; private String episodeTitle;
         private String summary; private String scriptBody; private String fullContent;
+    }
+
+    /**
+     * 清洗 AI 输出：只保留简体中文常用字符，剔除生僻字/全角特殊符号/不可见控制字符
+     * 从源头杜绝乱码方块
+     */
+    private static String sanitizeChinese(String text) {
+        if (text == null || text.isEmpty()) return text;
+        return text
+            // 剔除除换行/回车/制表以外的所有控制字符 (0x00-0x1F 不含 \n\r\t)
+            .replaceAll("[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F\\x7F]", "")
+            // 剔除零宽字符
+            .replaceAll("[\\u200B-\\u200F\\uFEFF\\u2028\\u2029]", "")
+            // 剔除全角特殊符号(保留中文标点)、私用区字符
+            .replaceAll("[\\uE000-\\uF8FF\\uFFF0-\\uFFFF]", "")
+            // 剔除无法渲染的 Unicode 补充平面字符（保留 CJK 扩展 A-G 区）
+            .replaceAll("[^\\u0009\\u000A\\u000D\\u0020-\\u007E"       // 基本 ASCII + 控制(仅tab换行回车空格)
+                + "\\u4E00-\\u9FFF"   // CJK 统一汉字
+                + "\\u3400-\\u4DBF"   // CJK 扩展A
+                + "\\u2000-\\u206F"   // 通用标点
+                + "\\u3000-\\u303F"   // CJK 标点符号
+                + "\\uFF00-\\uFFEF"   // 全角/半角形式
+                + "\\uFE10-\\uFE1F"   // 竖排形式
+                + "]", "");
     }
 }

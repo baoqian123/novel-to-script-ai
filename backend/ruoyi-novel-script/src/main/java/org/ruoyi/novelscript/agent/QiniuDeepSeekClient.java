@@ -30,9 +30,11 @@ public class QiniuDeepSeekClient {
 
     public QiniuDeepSeekClient(ObjectMapper om) {
         this.om = om;
+        // 强制 UTF-8 编码，防止 Windows 中文版默认 GBK 导致乱码
         this.restTemplate = new RestTemplateBuilder()
             .connectTimeout(Duration.ofSeconds(10))
             .readTimeout(Duration.ofSeconds(180))
+            .messageConverters(new org.springframework.http.converter.StringHttpMessageConverter(java.nio.charset.StandardCharsets.UTF_8))
             .build();
     }
 
@@ -68,8 +70,13 @@ public class QiniuDeepSeekClient {
             log.info("[QiniuDeepSeek] 调用成功, 耗时{}ms, 响应长度={}", System.currentTimeMillis() - start, text.length());
             return text;
         } catch (Exception e) {
-            log.error("[QiniuDeepSeek] API调用失败 URL={}, model={}: {}", apiUrl, MODEL, e.getMessage());
-            throw new RuntimeException("七牛云 DeepSeek 调用失败: " + e.getMessage(), e);
+            String msg = e.getMessage();
+            // 提取 HTTP 响应体中的详细信息
+            if (e instanceof org.springframework.web.client.HttpStatusCodeException hsce) {
+                msg = "HTTP " + hsce.getStatusCode() + ": " + hsce.getResponseBodyAsString();
+            }
+            log.error("[QiniuDeepSeek] API调用失败 URL={}, model={}, error={}", apiUrl, MODEL, msg);
+            throw new RuntimeException("QiniuDeepSeek error: " + (msg.length() > 300 ? msg.substring(0, 300) + "..." : msg), e);
         }
     }
 }
