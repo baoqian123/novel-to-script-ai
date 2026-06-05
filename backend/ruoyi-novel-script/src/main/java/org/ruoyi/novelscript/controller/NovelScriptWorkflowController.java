@@ -14,7 +14,7 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/novel-script/workflow")
 @RequiredArgsConstructor
-public class WorkflowController {
+public class NovelScriptWorkflowController {
 
     private final INovelService novelService;
     private final IScriptService scriptService;

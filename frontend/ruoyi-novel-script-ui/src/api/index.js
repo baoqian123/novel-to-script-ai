@@ -53,5 +53,5 @@ export const scriptApi = {
 
 // ===== 工作流 API =====
 export const workflowApi = {
-  run: (projectId, episodeCount, config) => http.post('/workflow/run', { projectId, episodeCount, config })
+  run: (projectId, episodeCount, config) => http.post('/auto-run', { projectId, episodeCount, config })
 }
