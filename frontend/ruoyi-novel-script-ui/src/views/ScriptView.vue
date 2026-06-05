@@ -6,7 +6,7 @@
         <h3>✍️ 剧本生成</h3>
         <div class="gen-settings">
           <span class="setting-label">集数</span>
-          <el-input-number v-model="episodeCount" :min="1" :max="5" size="small" />
+          <el-input-number v-model="episodeCount" :min="1" :max="20" size="small" />
           <span class="setting-label">时长(秒)</span>
           <el-input-number v-model="episodeDuration" :min="30" :max="300" :step="10" size="small" />
           <span class="setting-label">策略</span>
@@ -18,7 +18,10 @@
           <span class="setting-label">风格</span>
           <el-input v-model="artStyle" size="small" style="width:100px" />
           <el-button type="primary" @click="handleGenerate" :loading="store.loading.generating">
-            📝 生成剧本
+            📝 批量生成
+          </el-button>
+          <el-button type="warning" @click="handleStreamGenerate" :loading="streaming">
+            ⚡ 流式生成
           </el-button>
         </div>
       </div>
@@ -40,6 +43,15 @@
         {{ progressText }}
         <span v-if="reviewCount > 0" style="color:#67c23a;margin-left:8px">✅ 已自动修正 {{ reviewCount }} 处</span>
       </div>
+    </div>
+
+    <!-- 流式生成实时预览 -->
+    <div v-if="streaming || streamResult" class="card fade-in" style="margin-bottom:12px;background:#1e1e2e;color:#cdd6f4;max-height:300px;overflow-y:auto">
+      <div class="card-header" style="color:#fff;border-color:#333">
+        <h3>⚡ 流式生成 {{ streamEpisode }} <span v-if="streaming" style="color:#67c23a;font-size:12px">● 接收中...</span></h3>
+        <el-button size="small" @click="streamResult='';streaming=false" v-if="!streaming && streamResult">关闭</el-button>
+      </div>
+      <pre style="white-space:pre-wrap;font-size:13px;line-height:1.8;padding:0;margin:0">{{ streamResult }}</pre>
     </div>
 
     <div v-if="!store.scripts.length && !generating" class="empty-state">
@@ -121,6 +133,39 @@ const elapsed = ref(0)
 const reviewCount = ref(0)
 let progressTimer = null
 let elapsedTimer = null
+
+// SSE 流式状态
+const streaming = ref(false)
+const streamResult = ref('')
+const streamEpisode = ref('')
+
+async function handleStreamGenerate() {
+  streaming.value = true; streamResult.value = ''; streamEpisode.value = '第' + episodeCount.value + '集...'
+  const config = {
+    totalEpisodes: episodeCount.value, episodeDuration: episodeDuration.value,
+    artStyle: artStyle.value, strategy: strategy.value
+  }
+  try {
+    const res = await fetch('/api/novel-script/script/generate-stream', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ projectId, episodeNum: 1, totalEpisodes: episodeCount.value, config })
+    })
+    const reader = res.body.getReader(); const decoder = new TextDecoder()
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      const text = decoder.decode(value)
+      for (const line of text.split('\n')) {
+        if (line.startsWith('event:chunk')) continue
+        if (line.startsWith('event:start')) { streamEpisode.value = line.replace('data:',''); continue }
+        if (line.startsWith('event:done')) { streamResult.value += '\n\n✅ 生成完成'; await store.fetchScripts(projectId); break }
+        if (line.startsWith('event:error')) { streamResult.value += '\n❌ ' + line.replace('data:',''); break }
+        if (line.startsWith('data:')) streamResult.value += line.substring(5)
+      }
+    }
+  } catch(e) { streamResult.value += '\n❌ 连接中断: ' + e.message }
+  streaming.value = false
+}
 
 const activeEpisode = computed(() => store.scripts.find(s => s.id === activeId.value))
 
