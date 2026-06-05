@@ -93,7 +93,8 @@
           </el-radio-group>
           <div style="flex:1"></div>
           <el-tag v-if="activeEpisode">{{ activeEpisode.scriptName }} · {{ activeEpisode.status }}</el-tag>
-          <el-button type="primary" size="small" @click="handleSave" style="margin-left:8px">💾 保存</el-button>
+          <el-button size="small" @click="showSnapshots=!showSnapshots;loadSnapshots()">🕐 版本历史</el-button>
+          <el-button type="primary" size="small" @click="handleSave">💾 保存</el-button>
         </div>
         <div class="editor-body">
           <MarkdownViewer v-if="viewMode === 'md'" :content="activeEpisode?.content || ''" class="preview-md" />
@@ -102,6 +103,15 @@
         </div>
       </div>
     </div>
+
+    <!-- 版本快照对话框 -->
+    <el-dialog v-model="showSnapshots" title="版本历史" width="700px">
+      <div v-if="!snapshots.length" style="text-align:center;padding:20px;color:#999">暂无历史版本</div>
+      <div v-else v-for="(snap, i) in snapshots" :key="i" style="padding:8px 0;border-bottom:1px solid #eee;display:flex;justify-content:space-between;align-items:center">
+        <span style="font-size:13px">📅 {{ snap.time?.substring(0,19) || '未知' }}</span>
+        <el-button size="small" @click="restoreSnapshot(i)">恢复此版本</el-button>
+      </div>
+    </el-dialog>
   </div>
 </template>
 
@@ -133,6 +143,22 @@ const elapsed = ref(0)
 const reviewCount = ref(0)
 let progressTimer = null
 let elapsedTimer = null
+
+// 版本快照
+const showSnapshots = ref(false)
+const snapshots = ref([])
+async function loadSnapshots() {
+  if (!activeEpisode.value) return
+  try { snapshots.value = await (await fetch(`/api/novel-script/script/${activeEpisode.value.id}/snapshots`)).json() }
+  catch { snapshots.value = [] }
+}
+async function restoreSnapshot(idx) {
+  try {
+    await fetch(`/api/novel-script/script/${activeEpisode.value.id}/rollback/${idx}`, { method: 'POST' })
+    ElMessage.success('已恢复'); showSnapshots.value = false
+    await store.fetchScripts(projectId)
+  } catch(e) { ElMessage.error(e.message) }
+}
 
 // SSE 流式状态
 const streaming = ref(false)

@@ -85,22 +85,27 @@
       </template>
     </el-dialog>
 
-    <!-- 章节详情 -->
-    <el-dialog v-model="showDetail" title="章节详情" width="800px">
-      <div style="max-height:500px;overflow-y:auto;font-size:14px;line-height:2;white-space:pre-wrap">
-        {{ viewingChapter?.chapterContent }}
+    <!-- 章节详情（含角色锚点） -->
+    <el-dialog v-model="showDetail" :title="viewingChapter?.chapterTitle" width="800px">
+      <div v-if="charMentions.length" style="margin-bottom:8px;display:flex;gap:6px;flex-wrap:wrap">
+        <span style="font-size:12px;color:#909399">👤 本章提及:</span>
+        <el-tag v-for="c in charMentions" :key="c" size="small" type="info" @click="$router.push(`/project/${projectId}/characters`)" style="cursor:pointer">
+          {{ c }}
+        </el-tag>
       </div>
+      <div style="max-height:500px;overflow-y:auto;font-size:14px;line-height:2;white-space:pre-wrap" v-html="highlightChars(viewingChapter?.chapterContent || '')"></div>
     </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { ref, reactive } from 'vue'
-import { useRoute } from 'vue-router'
+import { ref, reactive, computed } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useProjectStore } from '@/stores/project'
 import { ElMessage } from 'element-plus'
 
 const route = useRoute()
+const router = useRouter()
 const store = useProjectStore()
 const projectId = Number(route.params.id)
 
@@ -158,7 +163,22 @@ async function handleExtract() {
   } catch (e) { ElMessage.error(e.message) }
 }
 
-function viewChapter(ch) { viewingChapter.value = ch; showDetail.value = true }
+async function viewChapter(ch) {
+  viewingChapter.value = ch; showDetail.value = true
+  if (!store.characters.length) await store.fetchCharacters(projectId)
+}
+const charMentions = computed(() => {
+  if (!viewingChapter.value?.chapterContent || !store.characters.length) return []
+  return store.characters.filter(c => viewingChapter.value.chapterContent.includes(c.name)).map(c => c.name)
+})
+function highlightChars(text) {
+  let html = text.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+  store.characters.forEach(c => {
+    if (c.name && text.includes(c.name))
+      html = html.replace(new RegExp(c.name, 'g'), `<mark style="background:#fff3cd;padding:0 2px;border-radius:2px">${c.name}</mark>`)
+  })
+  return html.replace(/\n/g, '<br>')
+}
 </script>
 
 <style scoped>
