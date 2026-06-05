@@ -43,6 +43,9 @@ public class Script {
     /** 状态: draft/reviewed/published */
     private String status;
 
+    /** AI 监督审核自动修正次数 */
+    private Integer fixCount;
+
     private LocalDateTime createTime;
 
     private LocalDateTime updateTime;

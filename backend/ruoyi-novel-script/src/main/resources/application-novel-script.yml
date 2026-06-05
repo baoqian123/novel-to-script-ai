@@ -1,0 +1,12 @@
+# AI小说转剧本模块配置
+novel-script:
+  # 事件提取并发数（仿Toonflow concurrency=5）
+  event-extract-concurrency: 5
+  # 单次剧本生成最大集数
+  max-episode-per-batch: 5
+  # 默认配置
+  defaults:
+    total-episodes: 10
+    episode-duration-sec: 120
+    art-style: 竖屏短剧
+    video-ratio: "9:16"

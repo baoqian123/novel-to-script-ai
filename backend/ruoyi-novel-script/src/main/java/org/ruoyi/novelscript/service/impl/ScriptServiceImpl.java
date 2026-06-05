@@ -5,6 +5,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ruoyi.novelscript.agent.CharacterExtractAgent;
 import org.ruoyi.novelscript.agent.ScriptGenerateAgent;
+import org.ruoyi.novelscript.agent.ScriptReviewAgent;
 import org.ruoyi.novelscript.domain.*;
 import org.ruoyi.novelscript.mapper.*;
 import org.ruoyi.novelscript.service.IScriptService;
@@ -34,6 +35,7 @@ public class ScriptServiceImpl implements IScriptService {
     private final ProjectMapper projectMapper;
     private final ScriptGenerateAgent scriptAgent;
     private final CharacterExtractAgent characterAgent;
+    private final ScriptReviewAgent reviewAgent;
     private final ObjectMapper objectMapper;
 
     @Override
@@ -76,15 +78,29 @@ public class ScriptServiceImpl implements IScriptService {
                 ep, epTitle, epEvents, chapters, characters, config, skeleton, previousSummary
             );
 
+            // ===== 监督审核层（仿 Toonflow Supervision Layer）=====
+            int targetDuration = (Integer) config.getOrDefault("episodeDuration", 120);
+            ScriptReviewAgent.ReviewResult review = reviewAgent.review(
+                result.getFullContent(), characters, chapters, targetDuration);
+            String finalContent = review.getFinalContent();
+            int fixCount = review.getFixCount();
+            if (review.isHasIssues()) {
+                log.info("[Script] 第{}集审核发现{}个问题，已自动修正{}处", ep,
+                    review.getReviewReport().length() > 100 ? review.getReviewReport().substring(0, 100) + "..." : review.getReviewReport(), fixCount);
+            } else {
+                log.info("[Script] 第{}集审核通过", ep);
+            }
+
             // 保存剧本
             Script script = new Script();
             script.setProjectId(projectId);
             script.setScriptName(result.getEpisodeTitle());
             script.setEpisodeNum(result.getEpisodeNum());
-            script.setContent(result.getFullContent());
+            script.setContent(finalContent);
             script.setSummary(result.getSummary());
-            script.setDurationTarget((Integer) config.getOrDefault("episodeDuration", 120));
-            script.setStatus("draft");
+            script.setDurationTarget(targetDuration);
+            script.setStatus(fixCount > 0 ? "reviewed" : "draft");
+            script.setFixCount(fixCount);
             script.setCreateTime(LocalDateTime.now());
 
             // 生成 YAML

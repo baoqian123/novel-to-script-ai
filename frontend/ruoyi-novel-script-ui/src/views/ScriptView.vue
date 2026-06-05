@@ -36,7 +36,9 @@
           @click="selectEpisode(ep)"
         >
           <div class="ep-title">{{ ep.scriptName }}</div>
-          <div class="ep-meta">{{ ep.durationTarget }}s · {{ ep.content ? ep.content.length : 0 }}字</div>
+          <div class="ep-meta">{{ ep.durationTarget }}s · {{ ep.content ? ep.content.length : 0 }}字
+            <span v-if="ep.fixCount > 0" style="color:#67c23a;margin-left:4px">✅ 已修正{{ ep.fixCount }}处</span>
+          </div>
         </div>
       </div>
       <!-- 右侧编辑器 -->
