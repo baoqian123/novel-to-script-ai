@@ -1,0 +1,155 @@
+<template>
+  <div class="fade-in">
+    <div class="card">
+      <div class="card-header">
+        <h3>📖 章节管理</h3>
+        <div class="action-group">
+          <el-button @click="refresh">🔄 刷新</el-button>
+          <el-button type="success" @click="handleExtract" :loading="store.loading.extracting">
+            🔍 批量提取事件
+          </el-button>
+          <el-button type="primary" @click="showBatch = true">📥 批量导入</el-button>
+          <el-button @click="showAdd = true">+ 添加章节</el-button>
+        </div>
+      </div>
+
+      <!-- 进度条 -->
+      <div class="progress-wrap" v-if="store.chapters.length">
+        <div class="progress-info">
+          <span>事件提取进度</span>
+          <span>{{ store.extractedChapters.length }} / {{ store.chapters.length }}</span>
+        </div>
+        <div class="progress-bar">
+          <div class="fill" :style="{ width: store.eventProgress + '%' }"></div>
+        </div>
+      </div>
+
+      <div v-if="!store.chapters.length" class="empty-state">
+        <div class="icon">📭</div>
+        <p>还没有章节，点击右上角添加或批量导入</p>
+      </div>
+
+      <el-table v-else :data="store.chapters" max-height="480" stripe v-loading="store.loading.chapters">
+        <el-table-column prop="chapterIndex" label="序号" width="65" />
+        <el-table-column prop="chapterTitle" label="标题" width="200" />
+        <el-table-column prop="charCount" label="字数" width="80" />
+        <el-table-column label="事件状态" width="110">
+          <template #default="{ row }">
+            <el-tag :type="row.eventState === 1 ? 'success' : row.eventState === -1 ? 'danger' : 'info'" size="small">
+              {{ row.eventState === 1 ? '✅ 已完成' : row.eventState === -1 ? '❌ 失败' : '⏳ 待提取' }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="事件摘要" min-width="300">
+          <template #default="{ row }">
+            <span v-if="row.eventData" style="font-size:12px;color:#606266">{{ row.eventData }}</span>
+            <span v-else class="text-muted">--</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="80" fixed="right">
+          <template #default="{ row }">
+            <el-button size="small" @click="viewChapter(row)">查看</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+    </div>
+
+    <!-- 添加章节 -->
+    <el-dialog v-model="showAdd" title="添加章节" width="750px">
+      <el-form :model="addForm" label-width="80px">
+        <el-form-item label="章节标题">
+          <el-input v-model="addForm.title" placeholder="如：第一章 穿越重生" />
+        </el-form-item>
+        <el-form-item label="章节内容">
+          <el-input v-model="addForm.content" type="textarea" :rows="16" placeholder="粘贴章节正文..." />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="showAdd = false">取消</el-button>
+        <el-button type="primary" @click="handleAddChapter">添加</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 批量导入 -->
+    <el-dialog v-model="showBatch" title="批量导入章节" width="750px">
+      <el-alert
+        title="格式说明：章节标题独占一行 + 正文换行 + === 分隔不同章节"
+        type="info" :closable="false" style="margin-bottom:12px"
+      />
+      <el-input v-model="batchContent" type="textarea" :rows="16"
+        placeholder="第一章 穿越&#10;&#10;正文内容第一段...&#10;正文内容第二段...&#10;&#10;===&#10;&#10;第二章 觉醒&#10;&#10;正文内容...&#10;&#10;==="
+      />
+      <template #footer>
+        <el-button @click="showBatch = false">取消</el-button>
+        <el-button type="primary" @click="handleBatchImport">导入</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 章节详情 -->
+    <el-dialog v-model="showDetail" title="章节详情" width="800px">
+      <div style="max-height:500px;overflow-y:auto;font-size:14px;line-height:2;white-space:pre-wrap">
+        {{ viewingChapter?.chapterContent }}
+      </div>
+    </el-dialog>
+  </div>
+</template>
+
+<script setup>
+import { ref, reactive } from 'vue'
+import { useRoute } from 'vue-router'
+import { useProjectStore } from '@/stores/project'
+import { ElMessage } from 'element-plus'
+
+const route = useRoute()
+const store = useProjectStore()
+const projectId = Number(route.params.id)
+
+const showAdd = ref(false)
+const showBatch = ref(false)
+const showDetail = ref(false)
+const viewingChapter = ref(null)
+const batchContent = ref('')
+const addForm = reactive({ title: '', content: '' })
+
+function refresh() { store.fetchChapters(projectId) }
+
+async function handleAddChapter() {
+  try {
+    await store.importChapters(projectId, [{ title: addForm.title, content: addForm.content }])
+    ElMessage.success('添加成功')
+    showAdd.value = false
+    addForm.title = ''; addForm.content = ''
+  } catch (e) { ElMessage.error(e.message) }
+}
+
+async function handleBatchImport() {
+  const blocks = batchContent.value.split(/={3,}/).filter(b => b.trim())
+  const chapters = blocks.map(b => {
+    const lines = b.trim().split('\n')
+    const title = lines[0].trim()
+    const content = lines.slice(1).join('\n').trim()
+    return { title: title || '未命名', content }
+  }).filter(c => c.content)
+
+  if (!chapters.length) { ElMessage.warning('未解析到有效章节，请检查格式'); return }
+
+  try {
+    await store.importChapters(projectId, chapters)
+    ElMessage.success(`成功导入 ${chapters.length} 章`)
+    showBatch.value = false; batchContent.value = ''
+  } catch (e) { ElMessage.error(e.message) }
+}
+
+async function handleExtract() {
+  try {
+    await store.extractEvents(projectId, null)
+    ElMessage.success(`事件提取完成`)
+  } catch (e) { ElMessage.error(e.message) }
+}
+
+function viewChapter(ch) { viewingChapter.value = ch; showDetail.value = true }
+</script>
+
+<style scoped>
+.action-group { display: flex; gap: 8px; }
+</style>

@@ -1,0 +1,125 @@
+<template>
+  <div class="fade-in">
+    <!-- 生成设置 -->
+    <div class="card" style="margin-bottom:12px">
+      <div class="card-header">
+        <h3>✍️ 剧本生成</h3>
+        <div class="gen-settings">
+          <span class="setting-label">集数</span>
+          <el-input-number v-model="episodeCount" :min="1" :max="5" size="small" />
+          <span class="setting-label">时长(秒)</span>
+          <el-input-number v-model="episodeDuration" :min="30" :max="300" :step="10" size="small" />
+          <span class="setting-label">风格</span>
+          <el-input v-model="artStyle" size="small" style="width:120px" />
+          <el-button type="primary" @click="handleGenerate" :loading="store.loading.generating">
+            📝 生成剧本
+          </el-button>
+        </div>
+      </div>
+    </div>
+
+    <div v-if="!store.scripts.length" class="empty-state">
+      <div class="icon">📝</div>
+      <p>点击上方「生成剧本」开始 AI 自动编写</p>
+      <p style="font-size:12px;color:#c0c4cc">需先完成事件提取 →</p>
+    </div>
+
+    <!-- 剧本编辑区 -->
+    <div v-else class="script-layout">
+      <!-- 左侧集数列表 -->
+      <div class="script-ep-list">
+        <div
+          v-for="ep in store.scripts"
+          :key="ep.id"
+          class="ep-item"
+          :class="{ active: activeId === ep.id }"
+          @click="selectEpisode(ep)"
+        >
+          <div class="ep-title">{{ ep.scriptName }}</div>
+          <div class="ep-meta">{{ ep.durationTarget }}s · {{ ep.content ? ep.content.length : 0 }}字</div>
+        </div>
+      </div>
+      <!-- 右侧编辑器 -->
+      <div class="script-editor">
+        <div class="editor-toolbar">
+          <el-radio-group v-model="viewMode" size="small">
+            <el-radio-button value="md">
+              <el-icon><Reading /></el-icon> 剧本预览
+            </el-radio-button>
+            <el-radio-button value="yaml">
+              <el-icon><Grid /></el-icon> YAML 结构
+            </el-radio-button>
+            <el-radio-button value="edit">
+              <el-icon><Edit /></el-icon> 在线编辑
+            </el-radio-button>
+          </el-radio-group>
+          <div style="flex:1"></div>
+          <el-tag v-if="activeEpisode">{{ activeEpisode.scriptName }} · {{ activeEpisode.status }}</el-tag>
+          <el-button type="primary" size="small" @click="handleSave" style="margin-left:8px">💾 保存</el-button>
+        </div>
+        <div class="editor-body">
+          <div v-if="viewMode === 'md'" class="preview-md">{{ activeEpisode?.content || '暂无内容' }}</div>
+          <div v-if="viewMode === 'yaml'" class="preview-yaml">{{ activeEpisode?.contentYaml || 'YAML 未生成，请先保存剧本' }}</div>
+          <textarea v-if="viewMode === 'edit'" class="preview-textarea" v-model="editText"></textarea>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script setup>
+import { ref, computed } from 'vue'
+import { useRoute } from 'vue-router'
+import { useProjectStore } from '@/stores/project'
+import { ElMessage } from 'element-plus'
+
+const route = useRoute()
+const store = useProjectStore()
+const projectId = Number(route.params.id)
+
+const episodeCount = ref(3)
+const episodeDuration = ref(120)
+const artStyle = ref('竖屏短剧')
+const activeId = ref(null)
+const viewMode = ref('md')
+const editText = ref('')
+
+const activeEpisode = computed(() => store.scripts.find(s => s.id === activeId.value))
+
+function selectEpisode(ep) {
+  activeId.value = ep.id
+  editText.value = ep.content || ''
+  viewMode.value = 'md'
+}
+
+async function handleGenerate() {
+  try {
+    await store.generateScript(projectId, episodeCount.value, {
+      totalEpisodes: episodeCount.value,
+      episodeDuration: episodeDuration.value,
+      artStyle: artStyle.value
+    })
+    if (store.scripts.length) {
+      activeId.value = store.scripts[0].id
+      editText.value = store.scripts[0].content || ''
+    }
+    ElMessage.success(`剧本生成完成！共 ${store.scripts.length} 集`)
+  } catch (e) { ElMessage.error(e.message) }
+}
+
+async function handleSave() {
+  if (!activeEpisode.value) return
+  const content = viewMode.value === 'edit' ? editText.value : activeEpisode.value.content
+  try {
+    await store.updateScript(activeEpisode.value.id, content)
+    ElMessage.success('保存成功')
+  } catch (e) { ElMessage.error(e.message) }
+}
+</script>
+
+<style scoped>
+.gen-settings { display: flex; align-items: center; gap: 8px; }
+.setting-label { font-size: 12px; color: #909399; }
+.ep-title { font-weight: 500; }
+.ep-meta { font-size: 11px; color: #909399; margin-top: 2px; }
+</style>
