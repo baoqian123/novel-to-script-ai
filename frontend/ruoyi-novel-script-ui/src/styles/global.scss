@@ -1,0 +1,176 @@
+// 全局样式 - 仿 Toonflow 工作台风格
+:root {
+  --primary: #667eea;
+  --primary-light: #ecf0ff;
+  --sidebar-bg: #1e1f2a;
+  --sidebar-text: #9094a6;
+  --sidebar-active: #667eea;
+  --card-bg: #ffffff;
+  --border: #e8eaef;
+  --text: #303133;
+  --text-secondary: #909399;
+  --radius: 12px;
+  --shadow: 0 2px 12px rgba(0, 0, 0, .06);
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  font-family: 'PingFang SC', 'Microsoft YaHei', -apple-system, sans-serif;
+  color: var(--text);
+  background: #f0f2f5;
+  -webkit-font-smoothing: antialiased;
+}
+
+// 滚动条美化
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-thumb { background: #c0c4cc; border-radius: 3px; }
+::-webkit-scrollbar-track { background: transparent; }
+
+// 卡片
+.card {
+  background: var(--card-bg);
+  border-radius: var(--radius);
+  padding: 24px;
+  margin-bottom: 16px;
+  box-shadow: var(--shadow);
+}
+.card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+  h3 { font-size: 16px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+}
+
+// 统计卡片行
+.stat-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 16px;
+  margin-bottom: 20px;
+}
+.stat-card {
+  background: #fff;
+  border-radius: var(--radius);
+  padding: 20px;
+  box-shadow: var(--shadow);
+  text-align: center;
+  .value { font-size: 30px; font-weight: 700; margin-bottom: 4px; }
+  .label { font-size: 12px; color: var(--text-secondary); }
+}
+.stat-card.primary .value { color: var(--primary); }
+.stat-card.success .value { color: #67c23a; }
+.stat-card.warning .value { color: #e6a23c; }
+
+// 空状态
+.empty-state {
+  text-align: center;
+  padding: 60px 20px;
+  color: #c0c4cc;
+  .icon { font-size: 48px; margin-bottom: 12px; }
+  p { font-size: 14px; margin-top: 8px; color: var(--text-secondary); }
+}
+
+// 事件标签
+.event-tag {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  margin: 2px;
+  &.strong { background: #fef0f0; color: #f56c6c; }
+  &.medium { background: #fdf6ec; color: #e6a23c; }
+  &.weak { background: #f4f4f5; color: #909399; }
+}
+
+// 角色卡片
+.char-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 16px;
+}
+.char-card {
+  background: #fff;
+  border-radius: var(--radius);
+  padding: 20px;
+  box-shadow: var(--shadow);
+  border-top: 3px solid var(--primary);
+  .char-name { font-size: 18px; font-weight: 700; margin-bottom: 4px; }
+  .char-type { font-size: 11px; color: var(--text-secondary); margin-bottom: 12px; }
+  .char-detail { font-size: 12px; color: #606266; line-height: 1.8;
+    b { color: var(--text); }
+  }
+  .char-prompt {
+    background: #fafafa; border-radius: 6px; padding: 8px;
+    margin-top: 8px; font-size: 11px; color: var(--text-secondary);
+    font-family: 'Consolas', monospace; word-break: break-all;
+  }
+}
+.char-card.protagonist { border-top-color: #f56c6c; }
+.char-card.antagonist { border-top-color: #303133; }
+
+// 剧本编辑器
+.script-layout {
+  display: flex; gap: 16px; height: calc(100vh - 180px);
+}
+.script-ep-list {
+  width: 200px; flex-shrink: 0; background: #fff;
+  border-radius: var(--radius); padding: 8px; box-shadow: var(--shadow);
+  overflow-y: auto;
+  .ep-item {
+    padding: 10px 12px; border-radius: 8px; cursor: pointer;
+    font-size: 13px; margin-bottom: 2px; transition: all .15s;
+    &:hover { background: #f5f7fa; }
+    &.active { background: var(--primary-light); color: var(--primary); font-weight: 500; }
+  }
+}
+.script-editor {
+  flex: 1; background: #fff; border-radius: var(--radius);
+  box-shadow: var(--shadow); display: flex; flex-direction: column; overflow: hidden;
+  .editor-toolbar {
+    display: flex; gap: 8px; padding: 12px 16px;
+    border-bottom: 1px solid var(--border); align-items: center;
+  }
+  .editor-body { flex: 1; overflow: hidden; display: flex; }
+}
+.preview-md {
+  flex: 1; padding: 24px; overflow-y: auto; font-size: 14px;
+  line-height: 2; white-space: pre-wrap;
+}
+.preview-yaml {
+  flex: 1; padding: 24px; overflow-y: auto; font-size: 12px;
+  line-height: 1.7; font-family: 'JetBrains Mono', 'Consolas', monospace;
+  background: #1e1e2e; color: #cdd6f4;
+}
+.preview-textarea {
+  flex: 1; width: 100%; border: none; outline: none; resize: none;
+  padding: 24px; font-size: 14px; font-family: inherit; line-height: 1.9;
+}
+
+// 进度条
+.progress-wrap {
+  margin-bottom: 16px;
+  .progress-info {
+    display: flex; justify-content: space-between;
+    margin-bottom: 4px; font-size: 12px; color: var(--text-secondary);
+  }
+  .progress-bar {
+    height: 6px; background: #e4e7ed; border-radius: 3px; overflow: hidden;
+    .fill { height: 100%; background: var(--primary); border-radius: 3px; transition: width .3s; }
+  }
+}
+
+// 淡入动画
+.fade-in { animation: fadeIn .3s ease; }
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+// 响应式
+@media (max-width: 900px) {
+  .script-layout { flex-direction: column; height: auto; }
+  .script-ep-list { width: 100%; }
+  .char-grid { grid-template-columns: 1fr; }
+}
