@@ -2,93 +2,53 @@ package org.ruoyi.novelscript.agent;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import dev.langchain4j.model.chat.ChatModel;
-import dev.langchain4j.data.message.SystemMessage;
-import dev.langchain4j.data.message.UserMessage;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.ruoyi.novelscript.config.SkillConfig;
 import org.ruoyi.novelscript.domain.Chapter;
 import org.ruoyi.novelscript.domain.NovelCharacter;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
-/**
- * 角色提取 Agent
- * 仿 Toonflow novel_character_extract Skill
- *
- * @author ruoyi-ai
- */
 @Slf4j
 @Component
+@RequiredArgsConstructor
 public class CharacterExtractAgent {
 
-    private final ChatModel chatModel;
+    private final QiniuDeepSeekClient llm;
     private final SkillConfig skillConfig;
-    private final ObjectMapper objectMapper;
-
-    public CharacterExtractAgent(@Qualifier("novelScriptChatModel") ChatModel chatModel,
-                                 SkillConfig skillConfig,
-                                 ObjectMapper objectMapper) {
-        this.chatModel = chatModel;
-        this.skillConfig = skillConfig;
-        this.objectMapper = objectMapper;
-    }
+    private final ObjectMapper om;
 
     public List<NovelCharacter> extractCharacters(Long projectId, List<Chapter> chapters) {
-        String charSkill = skillConfig.loadSkill("character_extract");
-
+        String skill = skillConfig.loadSkill("character_extract");
         String allText = chapters.stream()
             .map(c -> "第" + c.getChapterIndex() + "章 " + c.getChapterTitle() + "\n" + c.getChapterContent())
             .collect(Collectors.joining("\n\n---\n\n"));
-
-        if (allText.length() > 30000) {
-            allText = allText.substring(0, 30000) + "\n\n...(后续章节已截断)";
-        }
-
-        String userInput = "请从以下小说内容中提取所有重要角色信息：\n\n" + allText +
-            "\n\n请严格按照指令输出JSON格式的角色列表。";
-
+        if (allText.length() > 30000) allText = allText.substring(0, 30000) + "\n...";
         try {
-            String response = chatModel.chat(
-                List.of(
-                    SystemMessage.from(charSkill),
-                    UserMessage.from(userInput)
-                )
-            ).aiMessage().text();
-
-            String json = extractJsonFromResponse(response);
-            List<Map<String, Object>> rawList = objectMapper.readValue(json, new TypeReference<>() {});
-
-            List<NovelCharacter> characters = new ArrayList<>();
-            for (Map<String, Object> raw : rawList) {
+            String resp = llm.chat(skill, "请从以下小说内容中提取所有重要角色信息，输出JSON格式：\n\n" + allText);
+            String json = extractJson(resp);
+            List<Map<String, Object>> raw = om.readValue(json, new TypeReference<>() {});
+            List<NovelCharacter> chars = new ArrayList<>();
+            for (Map<String, Object> r : raw) {
                 NovelCharacter c = new NovelCharacter();
                 c.setProjectId(projectId);
-                c.setName((String) raw.get("name"));
-                c.setGender((String) raw.getOrDefault("gender", "unknown"));
-                c.setAgeDesc((String) raw.getOrDefault("ageDesc", ""));
-                c.setAppearance((String) raw.getOrDefault("appearance", ""));
-                c.setPersonality((String) raw.getOrDefault("personality", ""));
-                c.setRoleType((String) raw.getOrDefault("roleType", "supporting"));
-                c.setPromptEn((String) raw.getOrDefault("promptEn", ""));
-                characters.add(c);
+                c.setName((String) r.get("name"));
+                c.setGender((String) r.getOrDefault("gender", "unknown"));
+                c.setAgeDesc((String) r.getOrDefault("ageDesc", ""));
+                c.setAppearance((String) r.getOrDefault("appearance", ""));
+                c.setPersonality((String) r.getOrDefault("personality", ""));
+                c.setRoleType((String) r.getOrDefault("roleType", "supporting"));
+                c.setPromptEn((String) r.getOrDefault("promptEn", ""));
+                chars.add(c);
             }
-            log.info("[CharacterExtract] 提取到 {} 个角色", characters.size());
-            return characters;
-        } catch (Exception e) {
-            log.error("[CharacterExtract] 角色提取失败", e);
-            return List.of();
-        }
+            return chars;
+        } catch (Exception e) { log.error("角色提取失败", e); return List.of(); }
     }
 
-    private String extractJsonFromResponse(String response) {
-        int start = response.indexOf("[");
-        int end = response.lastIndexOf("]");
-        if (start >= 0 && end > start) {
-            return response.substring(start, end + 1);
-        }
-        return "[]";
-    }
+    private String extractJson(String s) { int a = s.indexOf("["), b = s.lastIndexOf("]"); return a >= 0 && b > a ? s.substring(a, b + 1) : "[]"; }
 }
