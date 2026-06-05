@@ -34,6 +34,7 @@ export const chapterApi = {
 
 // ===== 角色 API =====
 export const characterApi = {
+  list: (projectId) => http.get(`/character/list/${projectId}`),
   extract: (projectId) => http.post('/script/extract-characters', { projectId })
 }
 

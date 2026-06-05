@@ -86,9 +86,17 @@ export const useProjectStore = defineStore('project', {
     },
 
     // 角色
+    async fetchCharacters(projectId) {
+      this.loading.characters = true
+      try { this.characters = await characterApi.list(projectId) }
+      finally { this.loading.characters = false }
+    },
     async extractCharacters(projectId) {
       this.loading.characters = true
-      try { await characterApi.extract(projectId) }
+      try {
+        await characterApi.extract(projectId)
+        await this.fetchCharacters(projectId)
+      }
       finally { this.loading.characters = false }
     },
 

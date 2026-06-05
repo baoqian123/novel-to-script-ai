@@ -39,6 +39,7 @@
 </template>
 
 <script setup>
+import { onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { useProjectStore } from '@/stores/project'
 import { ElMessage } from 'element-plus'
@@ -46,6 +47,8 @@ import { ElMessage } from 'element-plus'
 const route = useRoute()
 const store = useProjectStore()
 const projectId = Number(route.params.id)
+
+onMounted(() => store.fetchCharacters(projectId))
 
 async function handleExtract() {
   try {
