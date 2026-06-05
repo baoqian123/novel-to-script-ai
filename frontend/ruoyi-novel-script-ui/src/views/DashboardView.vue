@@ -51,9 +51,12 @@
           <el-step title="识别角色" description="提取角色信息卡" />
           <el-step title="生成剧本" description="AI 自动编写" />
         </el-steps>
-        <div style="text-align:center;margin-top:24px">
+        <div style="text-align:center;margin-top:24px;display:flex;gap:12px;justify-content:center">
           <el-button type="primary" size="large" @click="$router.push(`/project/${$route.params.id}/chapters`)">
             开始工作 →
+          </el-button>
+          <el-button type="success" size="large" @click="handleWorkflow" :loading="running">
+            🚀 一键全流程
           </el-button>
         </div>
       </div>
@@ -77,17 +80,31 @@
 import { reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useProjectStore } from '@/stores/project'
-import { projectApi } from '@/api'
+import { projectApi, workflowApi } from '@/api'
 import { ElMessage } from 'element-plus'
 
 const router = useRouter()
 const store = useProjectStore()
 const showEdit = ref(false)
+const running = ref(false)
 const editForm = reactive({ name: '', artStyle: '', intro: '' })
 
 // 初始化编辑表单
 const p = store.currentProject
 if (p) Object.assign(editForm, { name: p.name, artStyle: p.artStyle, intro: p.intro })
+
+async function handleWorkflow() {
+  running.value = true
+  try {
+    await workflowApi.run(store.currentProject.id, 3, {
+      totalEpisodes: 3, episodeDuration: 120, artStyle: '竖屏短剧', strategy: 'default'
+    })
+    ElMessage.success('全流程完成！已自动生成3集剧本')
+    await Promise.all([store.fetchScripts(store.currentProject.id), store.fetchProject(store.currentProject.id)])
+    router.push(`/project/${store.currentProject.id}/script`)
+  } catch (e) { ElMessage.error(e.message) }
+  running.value = false
+}
 
 async function handleUpdate() {
   try {

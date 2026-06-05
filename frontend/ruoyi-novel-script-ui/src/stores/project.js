@@ -69,6 +69,7 @@ export const useProjectStore = defineStore('project', {
       await this.fetchChapters(projectId)
       await this.fetchProject(projectId)
     },
+    async eventProgress(projectId) { return await chapterApi.eventProgress(projectId) },
     async extractEvents(projectId, chapterIds) {
       this.loading.extracting = true
       try {

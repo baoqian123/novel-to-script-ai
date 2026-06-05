@@ -140,10 +140,21 @@ async function handleBatchImport() {
   } catch (e) { ElMessage.error(e.message) }
 }
 
+const extractProgress = ref(0)
+const extractProgressText = ref('')
+
 async function handleExtract() {
   try {
+    extractProgress.value = 5
+    extractProgressText.value = '正在提交提取任务...'
     await store.extractEvents(projectId, null)
-    ElMessage.success(`事件提取完成`)
+    // 轮询进度
+    const poll = setInterval(async () => {
+      const { progress, completed, total } = await store.eventProgress(projectId)
+      extractProgress.value = progress
+      extractProgressText.value = `已提取 ${completed}/${total} 章`
+      if (progress >= 100) { clearInterval(poll); extractProgressText.value = '提取完成！' }
+    }, 2000)
   } catch (e) { ElMessage.error(e.message) }
 }
 

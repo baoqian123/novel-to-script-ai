@@ -36,7 +36,13 @@ public class ScriptGenerateAgent {
     public ScriptResult generateOneEpisode(int epNum, String epTitle,
             List<NovelEvent> epEvents, List<Chapter> chapters, List<NovelCharacter> chars,
             Map<String, Object> config, String skeleton, String prevSummary) {
-        String skill = skillConfig.loadSkill("script_generate");
+        String strategy = (String) config.getOrDefault("strategy", "default");
+        String skillName = switch (strategy) {
+            case "fast" -> "script_generate_fast";
+            case "faithful" -> "script_generate_faithful";
+            default -> "script_generate";
+        };
+        String skill = skillConfig.loadSkill(skillName);
         String eventsText = epEvents.stream().map(e -> String.format("- [%s章] %s（%s，%ds）",
             e.getChapterId(), e.getEventDesc(), e.getEmotionTags(), e.getEstDuration()))
             .collect(Collectors.joining("\n"));

@@ -29,6 +29,7 @@ export const chapterApi = {
   list: (projectId) => http.get(`/novel/list/${projectId}`),
   importChapters: (projectId, chapters) => http.post('/novel/import', { projectId, chapters }),
   extractEvents: (projectId, chapterIds) => http.post('/novel/extract-events', { projectId, chapterIds }),
+  eventProgress: (projectId) => http.get(`/novel/event-progress/${projectId}`),
   eventProgress: (projectId) => http.get(`/novel/event-progress/${projectId}`)
 }
 
@@ -48,4 +49,9 @@ export const scriptApi = {
   update: (id, content) => http.put(`/script/${id}`, { content }),
   exportYaml: (projectId) => http.get(`/script/export-yaml/${projectId}`),
   exportText: (projectId) => http.get(`/script/export-text/${projectId}`, { responseType: 'text' })
+}
+
+// ===== 工作流 API =====
+export const workflowApi = {
+  run: (projectId, episodeCount, config) => http.post('/workflow/run', { projectId, episodeCount, config })
 }

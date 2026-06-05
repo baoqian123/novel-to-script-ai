@@ -9,8 +9,14 @@
           <el-input-number v-model="episodeCount" :min="1" :max="5" size="small" />
           <span class="setting-label">时长(秒)</span>
           <el-input-number v-model="episodeDuration" :min="30" :max="300" :step="10" size="small" />
+          <span class="setting-label">策略</span>
+          <el-select v-model="strategy" size="small" style="width:130px">
+            <el-option label="标准" value="default" />
+            <el-option label="⚡ 紧凑快节奏" value="fast" />
+            <el-option label="📖 原著还原" value="faithful" />
+          </el-select>
           <span class="setting-label">风格</span>
-          <el-input v-model="artStyle" size="small" style="width:120px" />
+          <el-input v-model="artStyle" size="small" style="width:100px" />
           <el-button type="primary" @click="handleGenerate" :loading="store.loading.generating">
             📝 生成剧本
           </el-button>
@@ -78,7 +84,7 @@
           <el-button type="primary" size="small" @click="handleSave" style="margin-left:8px">💾 保存</el-button>
         </div>
         <div class="editor-body">
-          <div v-if="viewMode === 'md'" class="preview-md">{{ activeEpisode?.content || '暂无内容' }}</div>
+          <MarkdownViewer v-if="viewMode === 'md'" :content="activeEpisode?.content || ''" class="preview-md" />
           <div v-if="viewMode === 'yaml'" class="preview-yaml">{{ activeEpisode?.contentYaml || 'YAML 未生成，请先保存剧本' }}</div>
           <textarea v-if="viewMode === 'edit'" class="preview-textarea" v-model="editText"></textarea>
         </div>
@@ -92,6 +98,7 @@ import { ref, computed, watch, onBeforeUnmount } from 'vue'
 import { useRoute } from 'vue-router'
 import { useProjectStore } from '@/stores/project'
 import { scriptApi } from '@/api'
+import MarkdownViewer from '@/components/MarkdownViewer.vue'
 import { ElMessage } from 'element-plus'
 
 const route = useRoute()
@@ -100,6 +107,7 @@ const projectId = Number(route.params.id)
 
 const episodeCount = ref(3)
 const episodeDuration = ref(120)
+const strategy = ref('default')
 const artStyle = ref('竖屏短剧')
 const activeId = ref(null)
 const viewMode = ref('md')
@@ -169,7 +177,8 @@ async function handleGenerate() {
     await store.generateScript(projectId, targetCount, {
       totalEpisodes: targetCount,
       episodeDuration: episodeDuration.value,
-      artStyle: artStyle.value
+      artStyle: artStyle.value,
+      strategy: strategy.value
     })
     if (store.scripts.length) {
       activeId.value = store.scripts[0].id
