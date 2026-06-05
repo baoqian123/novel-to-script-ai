@@ -45,6 +45,11 @@
           <span class="dot" :class="scriptsOk ? 'ok' : ''"></span>
         </router-link>
 
+        <router-link :to="`/project/${projectId}/stats`" class="nav-item" active-class="active">
+          <el-icon><DataAnalysis /></el-icon>
+          <span>统计看板</span>
+        </router-link>
+
         <router-link :to="`/project/${projectId}/compare`" class="nav-item" active-class="active">
           <el-icon><View /></el-icon>
           <span>原文对比</span>

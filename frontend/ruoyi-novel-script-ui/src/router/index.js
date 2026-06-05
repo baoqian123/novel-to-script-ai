@@ -62,6 +62,12 @@ const routes = [
     name: 'Compare',
     component: () => import('@/views/CompareView.vue'),
     meta: { title: '对比' }
+  },
+  {
+    path: '/project/:id/stats',
+    name: 'Stats',
+    component: () => import('@/views/StatsView.vue'),
+    meta: { title: '统计' }
   }
 ]
 
