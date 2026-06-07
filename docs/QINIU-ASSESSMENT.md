@@ -347,50 +347,7 @@ ruoyi-ai/
 
 ---
 
-## 九、API 接口一览
-
-| 方法 | 路径 | 说明 |
-|------|------|------|
-| `GET` | `/api/novel-script/project/list` | 项目列表 |
-| `POST` | `/api/novel-script/project` | 创建项目 |
-| `GET` | `/api/novel-script/novel/list/{projectId}` | 章节列表 |
-| `POST` | `/api/novel-script/novel/import` | 批量导入章节 |
-| `POST` | `/api/novel-script/novel/extract-events` | 提取事件 |
-| `POST` | `/api/novel-script/script/extract-characters` | 提取角色 |
-| `POST` | `/api/novel-script/script/generate` | 批量生成剧本 |
-| `POST` | `/api/novel-script/script/generate-stream` | SSE 流式生成 |
-| `GET` | `/api/novel-script/script/list/{projectId}` | 剧本列表（去重排序） |
-| `PUT` | `/api/novel-script/script/{id}` | 保存剧本（自动快照） |
-| `POST` | `/api/novel-script/script/{id}/polish` | AI 润色单集 |
-| `GET` | `/api/novel-script/script/{id}/snapshots` | 获取版本历史 |
-| `POST` | `/api/novel-script/script/{id}/rollback/{index}` | 回退到指定版本 |
-| `GET` | `/api/novel-script/script/export-yaml/{projectId}` | 导出 YAML |
-| `GET` | `/api/novel-script/script/export-text/{projectId}` | 导出 TXT |
-| `GET` | `/api/novel-script/script/export-srt/{projectId}` | 导出 SRT 字幕 |
-| `POST` | `/api/novel-script/workflow/run` | 一键全流程 |
-| `GET` | `/api/novel-script/stats/{projectId}` | 统计数据 |
-
----
-
-## 十、Git 提交记录
-
-```
-8aec9488 chore: 完善.gitignore + 添加package-lock.json + favicon
-e2ca5e48 fix: 修复SSE流式输出乱码 — 逐字节读取+手动拆行+严格UTF-8解码
-b7afc96e docs: 补充YAML JSON Schema + README快速体验指南 + 修复一键全流程API路径
-1093076a feat: 添加前端全部视图组件 (12 files)
-d6ba8a6f feat: 添加 ruoyi-novel-script-ui 前端核心框架 (12 files)
-ae158cd3 feat: 添加后端REST控制器层 (7 files)
-ed2f544f feat: 添加后端服务层、AI智能体和工具类 (24 files)
-0f81ead0 feat: 添加后端领域模型和数据访问层 (11 files)
-64da2cb6 chore: 添加项目基础设施和Maven模块配置 (8 files)
-```
-
-共 **9 次提交**，**78+ 个文件**，**约 6300 行代码**，遵循 `chore → feat → fix → docs` 的规范提交范式。
-
----
-
-## 十一、后续规划
+## 九、后续规划
 
 | 优先级 | 功能 | 说明 |
 |--------|------|------|
