@@ -37,6 +37,7 @@ public class ScriptServiceImpl implements IScriptService {
     private final CharacterExtractAgent characterAgent;
     private final ScriptReviewAgent reviewAgent;
     private final org.ruoyi.novelscript.agent.QiniuDeepSeekClient llmClient;
+    private final org.ruoyi.novelscript.config.SkillConfig skillConfig;
     private final ObjectMapper objectMapper;
 
     @Override
