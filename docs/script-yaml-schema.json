@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ruoyi-ai/schemas/script-yaml.schema.json",
+  "title": "AI Novel-to-Script YAML Schema",
+  "description": "七牛云1024入营考核 — AI小说转剧本工具 — 结构化剧本YAML Schema。定义小说自动转换为剧本后的标准数据结构。",
+  "type": "object",
+  "required": ["meta", "synopsis", "scenes"],
+  "properties": {
+    "meta": {
+      "type": "object",
+      "description": "剧本元信息",
+      "required": ["script_name", "episode_num", "duration_target_sec"],
+      "properties": {
+        "script_name": { "type": "string", "description": "剧本名称，格式: {作品名} EP{NN}: {集标题}" },
+        "episode_num": { "type": "integer", "minimum": 1 },
+        "project_id": { "type": "integer" },
+        "duration_target_sec": { "type": "integer", "minimum": 30, "maximum": 300, "description": "目标时长(秒)，用秒而非分钟避免浮点精度问题" },
+        "word_count": { "type": "integer" },
+        "created_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "synopsis": {
+      "type": "string",
+      "description": "剧情梗概，200-300字",
+      "minLength": 50,
+      "maxLength": 500
+    },
+    "characters": {
+      "type": "array",
+      "description": "本集出场角色列表",
+      "items": {
+        "type": "object",
+        "required": ["name", "role_type"],
+        "properties": {
+          "name": { "type": "string" },
+          "role_type": { "type": "string", "enum": ["protagonist", "antagonist", "supporting"] },
+          "appearance": { "type": "string" },
+          "first_appearance_scene": { "type": "integer" }
+        }
+      }
+    },
+    "scenes": {
+      "type": "array",
+      "description": "场景列表（Schema核心）。每条对应一场戏，包含场景信息+动作描述+台词+镜头建议",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["scene_id", "scene_number", "location", "time_of_day", "interior_exterior"],
+        "properties": {
+          "scene_id": { "type": "integer", "description": "全局自增唯一ID，机器处理用" },
+          "scene_number": { "type": "string", "pattern": "^\\d+-\\d+$", "description": "场号，格式{集号}-{场号}，如1-1，人类可读" },
+          "location": { "type": "string", "description": "场景地点" },
+          "time_of_day": { "type": "string", "enum": ["日", "夜", "晨", "黄昏"], "description": "拆分而非合并，方便下游筛选'所有夜景戏'" },
+          "interior_exterior": { "type": "string", "enum": ["内", "外"], "description": "空间类型，AI视频生成核心参数" },
+          "characters_in_scene": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "本场出场角色名列表，引用characters数组"
+          },
+          "action_descriptions": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "动作/画面描写。用数组而非长文本，每条对应一个画面状态变化，方便下游逐帧处理"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["character", "line", "type"],
+              "properties": {
+                "character": { "type": "string" },
+                "line": { "type": "string" },
+                "type": { "type": "string", "enum": ["dialogue", "inner_monologue", "voiceover"], "description": "dialogue=对白(需口型同步), inner_monologue=OS内心独白, voiceover=V.S.画外音" },
+                "emotion": { "type": "string", "description": "可选情绪标注，用于TTS配音情感参数" }
+              }
+            }
+          },
+          "camera_notes": {
+            "type": "object",
+            "description": "镜头建议（可选），直接映射到AI视频生成工具参数",
+            "properties": {
+              "shot_type": { "type": "string", "enum": ["全景", "中景", "近景", "特写", "远景"] },
+              "movement": { "type": "string", "enum": ["静止", "推进", "拉远", "跟踪", "摇镜"] },
+              "duration_sec": { "type": "integer", "minimum": 5, "maximum": 60 }
+            }
+          },
+          "transition": { "type": "string", "enum": ["硬切", "淡入", "叠化", "闪白", "闪黑"], "default": "硬切" }
+        }
+      }
+    }
+  }
+}
