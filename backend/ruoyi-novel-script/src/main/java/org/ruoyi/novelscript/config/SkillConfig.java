@@ -31,8 +31,11 @@ public class SkillConfig {
         "event_extract", "skills/event_extract.md",
         "character_extract", "skills/character_extract.md",
         "script_generate", "skills/script_generate.md",
+        "script_generate_fast", "skills/script_generate_fast.md",
+        "script_generate_faithful", "skills/script_generate_faithful.md",
         "script_generate_skeleton", "skills/script_generate_skeleton.md",
-        "script_review", "skills/script_review.md"
+        "script_review", "skills/script_review.md",
+        "script_polish", "skills/script_polish.md"
     );
 
     /**

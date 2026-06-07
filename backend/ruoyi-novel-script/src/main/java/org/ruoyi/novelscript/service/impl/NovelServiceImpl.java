@@ -36,8 +36,8 @@ public class NovelServiceImpl implements INovelService {
     private final EventMapper eventMapper;
     private final EventExtractAgent eventExtractAgent;
 
-    // 并发控制（仿 Toonflow concurrency = 5）
-    private final ExecutorService executor = Executors.newFixedThreadPool(5);
+    // 并发控制（七牛云免费版 RPM 限制，只用单线程避免 429）
+    private final ExecutorService executor = Executors.newFixedThreadPool(1);
 
     @Override
     @Transactional
@@ -120,10 +120,12 @@ public class NovelServiceImpl implements INovelService {
             chapterMapper.updateById(ch);
         }
 
-        // 并发提取事件（仿 Toonflow CleanNovel.start））
-        List<CompletableFuture<Void>> futures = chapters.stream()
-            .map(chapter -> CompletableFuture.runAsync(() -> processOneChapter(chapter), executor))
-            .toList();
+        // 逐章提取事件（避免七牛云 RPM 限流 429）
+        List<CompletableFuture<Void>> futures = new ArrayList<>();
+        for (Chapter chapter : chapters) {
+            futures.add(CompletableFuture.runAsync(() -> processOneChapter(chapter), executor));
+            try { Thread.sleep(2000); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+        }
 
         CompletableFuture.allOf(futures.toArray(new CompletableFuture[0])).join();
 
@@ -177,7 +179,8 @@ public class NovelServiceImpl implements INovelService {
         } catch (Exception e) {
             log.error("[Novel] 章节{}事件提取失败", chapter.getChapterIndex(), e);
             chapter.setEventState(-1);
-            chapter.setErrorReason(e.getMessage());
+            String err = e.getMessage();
+            chapter.setErrorReason(err != null && err.length() > 500 ? err.substring(0, 500) : err);
             chapterMapper.updateById(chapter);
         }
     }

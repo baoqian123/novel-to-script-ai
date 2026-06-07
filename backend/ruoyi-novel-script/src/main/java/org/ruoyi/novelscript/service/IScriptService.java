@@ -37,4 +37,10 @@ public interface IScriptService {
 
     /** 回滚快照 */
     Script rollbackSnapshot(Long scriptId, int index);
+
+    /** 智能润色单集剧本 */
+    Script polishScript(Long scriptId, String instruction);
+
+    /** 导出 SRT 字幕 */
+    String exportSrt(Long projectId);
 }

@@ -36,6 +36,7 @@ public class ScriptServiceImpl implements IScriptService {
     private final ScriptGenerateAgent scriptAgent;
     private final CharacterExtractAgent characterAgent;
     private final ScriptReviewAgent reviewAgent;
+    private final org.ruoyi.novelscript.agent.QiniuDeepSeekClient llmClient;
     private final ObjectMapper objectMapper;
 
     @Override
@@ -50,13 +51,23 @@ public class ScriptServiceImpl implements IScriptService {
         List<NovelEvent> allEvents = eventMapper.selectByProjectId(projectId);
         if (allEvents.isEmpty()) throw new RuntimeException("请先完成事件提取");
 
-        // 2. 检查已有剧本，增量生成
+        // 2. 检查已有剧本，增量生成。同集号去重：只保留最新一条
         List<Script> existingScripts = scriptMapper.selectByProjectId(projectId);
-        int startEp = existingScripts.isEmpty() ? 1 : existingScripts.size() + 1;
+        int startEp = existingScripts.isEmpty() ? 1 : existingScripts.stream().mapToInt(Script::getEpisodeNum).max().orElse(0) + 1;
         if (startEp > targetTotalEpisodes) {
             log.info("[Script] 所有集数已生成完毕，跳过");
             return existingScripts;
         }
+        // 先清空待生成的集号（如果有旧记录），防止重复
+        for (int ep = startEp; ep <= targetTotalEpisodes; ep++) {
+            Script oldScript = scriptMapper.selectByProjectAndEpisode(projectId, ep);
+            if (oldScript != null) {
+                scriptMapper.deleteById(oldScript.getId());
+                log.info("[Script] 删除第{}集旧记录，准备重新生成", ep);
+            }
+        }
+        // 重新加载去重后的列表
+        existingScripts = scriptMapper.selectByProjectId(projectId);
         log.info("[Script] 增量生成: 已有{}集, 从第{}集开始, 目标{}集", existingScripts.size(), startEp, targetTotalEpisodes);
 
         // 3. 生成故事骨架（已有剧本则复用，避免重复调用 LLM）
@@ -117,6 +128,7 @@ public class ScriptServiceImpl implements IScriptService {
             script.setStatus(fixCount > 0 ? "reviewed" : "draft");
             script.setFixCount(fixCount);
             script.setCreateTime(LocalDateTime.now());
+            script.setSnapshots("[]"); // 初始化空快照数组
 
             // 生成 YAML
             Map<String, Object> yamlMap = YamlScriptUtil.scriptToYamlMap(script);
@@ -155,12 +167,18 @@ public class ScriptServiceImpl implements IScriptService {
         String oldSnaps = script.getSnapshots();
         List<Map<String, String>> snaps = new java.util.ArrayList<>();
         if (oldSnaps != null && !oldSnaps.isEmpty()) {
-            try { snaps = objectMapper.readValue(oldSnaps, new com.fasterxml.jackson.core.type.TypeReference<>() {}); } catch (Exception e) {}
+            try { snaps = objectMapper.readValue(oldSnaps, new com.fasterxml.jackson.core.type.TypeReference<>() {}); } catch (Exception e) { log.warn("[Script] 快照解析失败，重建空列表"); }
         }
-        snaps.add(Map.of("time", LocalDateTime.now().toString(), "content", script.getContent()));
+        // 保存时记录的是旧内容（更新前的内容），作为快照
+        snaps.add(0, Map.of("time", LocalDateTime.now().toString(), "content", script.getContent()));
+        // 上限20条，超出删除最早旧版本
+        if (snaps.size() > 20) {
+            snaps = snaps.subList(0, 20);
+        }
         try { script.setSnapshots(objectMapper.writeValueAsString(snaps)); } catch (Exception e) {}
         script.setContent(content);
         script.setStatus("reviewed");
+        script.setUpdateTime(LocalDateTime.now());
         // 重新生成 YAML
         Map<String, Object> yamlMap = YamlScriptUtil.scriptToYamlMap(script);
         script.setContentYaml(YamlScriptUtil.toYamlString(yamlMap));
@@ -168,14 +186,18 @@ public class ScriptServiceImpl implements IScriptService {
         return script;
     }
 
-    /** 获取版本快照列表 */
+    /** 获取版本快照列表（已按时间倒序，最新在最前） */
     public List<Map<String, String>> getSnapshots(Long scriptId) {
         Script script = scriptMapper.selectById(scriptId);
         if (script == null) return List.of();
         String json = script.getSnapshots();
         if (json == null || json.isEmpty()) return List.of();
-        try { return objectMapper.readValue(json, new com.fasterxml.jackson.core.type.TypeReference<>() {}); }
-        catch (Exception e) { return List.of(); }
+        try {
+            List<Map<String, String>> snaps = objectMapper.readValue(json, new com.fasterxml.jackson.core.type.TypeReference<>() {});
+            // 按时间倒序排序
+            snaps.sort((a, b) -> b.getOrDefault("time", "").compareTo(a.getOrDefault("time", "")));
+            return snaps;
+        } catch (Exception e) { return List.of(); }
     }
 
     /** 回滚到指定快照 */
@@ -231,5 +253,108 @@ public class ScriptServiceImpl implements IScriptService {
             characterMapper.insert(c);
         }
         log.info("[Script] 角色提取完成: projectId={}, count={}", projectId, characters.size());
+    }
+
+    @Override
+    public Script polishScript(Long scriptId, String instruction) {
+        Script script = scriptMapper.selectById(scriptId);
+        if (script == null) throw new RuntimeException("剧本不存在");
+        if (script.getContent() == null || script.getContent().isBlank())
+            throw new RuntimeException("剧本内容为空，请先生成剧本");
+
+        // 加载润色 skill
+        String skill = skillConfig.loadSkill("script_polish");
+        if (skill.isEmpty()) {
+            skill = "你是一位资深短剧编剧。请根据用户的润色要求优化以下剧本，保持剧情结构不变，只改进文字表达、对白节奏和情绪张力。";
+        }
+
+        String input = String.format(
+            "【润色要求】%s\n\n【原剧本】\n%s",
+            instruction, script.getContent()
+        );
+
+        // 存快照（润色前的内容）
+        String oldSnaps = script.getSnapshots();
+        List<Map<String, String>> snaps = new java.util.ArrayList<>();
+        if (oldSnaps != null && !oldSnaps.isEmpty()) {
+            try { snaps = objectMapper.readValue(oldSnaps, new com.fasterxml.jackson.core.type.TypeReference<>() {}); }
+            catch (Exception ignored) {}
+        }
+        snaps.add(0, Map.of("time", LocalDateTime.now().toString(), "content", script.getContent(), "label", "润色前"));
+        if (snaps.size() > 20) snaps = snaps.subList(0, 20);
+        try { script.setSnapshots(objectMapper.writeValueAsString(snaps)); } catch (Exception ignored) {}
+
+        // 调用 LLM 润色
+        String result = llmClient.chat(skill, input);
+
+        script.setContent(result);
+        script.setStatus("reviewed");
+        script.setUpdateTime(LocalDateTime.now());
+        Map<String, Object> yamlMap = YamlScriptUtil.scriptToYamlMap(script);
+        script.setContentYaml(YamlScriptUtil.toYamlString(yamlMap));
+        scriptMapper.updateById(script);
+        return script;
+    }
+
+    @Override
+    public String exportSrt(Long projectId) {
+        List<Script> scripts = scriptMapper.selectByProjectId(projectId);
+        if (scripts.isEmpty()) return "";
+
+        StringBuilder srt = new StringBuilder();
+        int seq = 1;
+
+        for (Script script : scripts) {
+            int durationPerScene = script.getDurationTarget() != null ? script.getDurationTarget() : 120;
+            String content = script.getContent();
+            if (content == null || content.isBlank()) continue;
+
+            // 提取台词行：匹配 "角色名：台词内容" 或 "角色名: 台词内容"
+            java.util.regex.Pattern lineP = java.util.regex.Pattern.compile(
+                "^([^△#\\-\\s<].+?)[：:](.+)", java.util.regex.Pattern.MULTILINE);
+            java.util.regex.Matcher m = lineP.matcher(content);
+
+            List<String[]> dialogues = new java.util.ArrayList<>();
+            while (m.find()) {
+                String speaker = m.group(1).trim();
+                String line = m.group(2).trim();
+                if (!speaker.startsWith("人物") && !speaker.startsWith("OS") && !speaker.startsWith("V.S")
+                    && speaker.length() < 10 && line.length() > 1) {
+                    dialogues.add(new String[]{speaker, line});
+                }
+            }
+
+            if (dialogues.isEmpty()) continue;
+
+            // 自动分配时间轴：按对白数量均分单集时长
+            int totalMs = durationPerScene * 1000;
+            int perLineMs = totalMs / dialogues.size();
+
+            for (int i = 0; i < dialogues.size(); i++) {
+                String[] d = dialogues.get(i);
+                int startMs = i * perLineMs;
+                int endMs = (i == dialogues.size() - 1) ? totalMs : (i + 1) * perLineMs;
+
+                srt.append(seq++).append("\n");
+                srt.append(formatSrtTime(startMs)).append(" --> ").append(formatSrtTime(endMs)).append("\n");
+                srt.append(d[0]).append("：").append(d[1]).append("\n\n");
+            }
+
+            // 集间分隔
+            srt.append(seq++).append("\n");
+            srt.append(formatSrtTime(totalMs)).append(" --> ").append(formatSrtTime(totalMs + 2000)).append("\n");
+            srt.append("【").append(script.getScriptName()).append(" 完】").append("\n\n");
+        }
+
+        return srt.toString();
+    }
+
+    /** 毫秒 → SRT 时间格式: HH:MM:SS,mmm */
+    private String formatSrtTime(int totalMs) {
+        int h = totalMs / 3600000;
+        int m = (totalMs % 3600000) / 60000;
+        int s = (totalMs % 60000) / 1000;
+        int ms = totalMs % 1000;
+        return String.format("%02d:%02d:%02d,%03d", h, m, s, ms);
     }
 }
