@@ -137,6 +137,7 @@ body {
 .preview-md {
   flex: 1; padding: 24px; overflow-y: auto; font-size: 14px;
   line-height: 2; white-space: pre-wrap;
+  font-family: 'Source Han Sans SC', 'Microsoft YaHei', 'PingFang SC', 'Hiragino Sans GB', sans-serif;
 }
 .preview-yaml {
   flex: 1; padding: 24px; overflow-y: auto; font-size: 12px;
@@ -145,7 +146,7 @@ body {
 }
 .preview-textarea {
   flex: 1; width: 100%; border: none; outline: none; resize: none;
-  padding: 24px; font-size: 14px; font-family: inherit; line-height: 1.9;
+  padding: 24px; font-size: 14px; font-family: 'Source Han Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif; line-height: 1.9;
 }
 
 // 进度条
@@ -173,4 +174,79 @@ body {
   .script-layout { flex-direction: column; height: auto; }
   .script-ep-list { width: 100%; }
   .char-grid { grid-template-columns: 1fr; }
+}
+
+// ============================================
+// 🌓 暗色模式
+// ============================================
+body.dark {
+  --primary: #8b9cf7;
+  --primary-light: #2a2d4a;
+  --card-bg: #1e2030;
+  --border: #2e3148;
+  --text: #c8ccda;
+  --text-secondary: #7c81a0;
+  --shadow: 0 2px 12px rgba(0,0,0,.3);
+  --sidebar-bg: #14151e;
+  --sidebar-text: #6b7094;
+
+  background: #111218;
+  color: var(--text);
+
+  // 卡片
+  .card { background: var(--card-bg); box-shadow: var(--shadow); }
+
+  // 统计卡片
+  .stat-card { background: var(--card-bg); }
+
+  // 空状态
+  .empty-state { color: #555; p { color: var(--text-secondary); } }
+
+  // 角色卡片
+  .char-card { background: var(--card-bg);
+    .char-detail { color: #999; b { color: var(--text); } }
+    .char-prompt { background: #1a1b28; }
+  }
+
+  // 剧本编辑器
+  .script-ep-list { background: var(--card-bg);
+    .ep-item:hover { background: #222438; }
+    .ep-item.active { background: var(--primary-light); }
+  }
+  .script-editor { background: var(--card-bg);
+    .editor-toolbar { border-bottom-color: var(--border); }
+  }
+  .preview-yaml { background: #111218; color: #cdd6f4; }
+  .preview-textarea { background: var(--card-bg); color: var(--text); }
+  .preview-md { color: var(--text); }
+
+  // 滚动条
+  ::-webkit-scrollbar-thumb { background: #444; }
+
+  // 工具栏
+  .toolbar { background: var(--card-bg); border-bottom-color: var(--border); }
+
+  // Element Plus 组件覆盖
+  .el-table {
+    --el-table-bg-color: var(--card-bg);
+    --el-table-tr-bg-color: var(--card-bg);
+    --el-table-header-bg-color: #252838;
+    --el-table-row-hover-bg-color: #252838;
+    --el-table-border-color: var(--border);
+    --el-table-text-color: var(--text);
+    --el-table-header-text-color: var(--text-secondary);
+  }
+  .el-dialog { --el-dialog-bg-color: var(--card-bg); }
+  .el-input__inner { background: #252838; border-color: var(--border); color: var(--text); }
+  .el-input__wrapper { background: #252838; box-shadow: 0 0 0 1px var(--border); }
+  .el-textarea__inner { background: #252838; border-color: var(--border); color: var(--text); }
+  .el-select .el-input__wrapper { background: #252838; }
+  .el-button--default { background: #252838; border-color: var(--border); color: var(--text);
+    &:hover { color: var(--primary); border-color: var(--primary); }
+  }
+  .el-tabs__header { border-bottom-color: var(--border); }
+  .el-tabs__item { color: var(--text-secondary);
+    &.is-active { color: var(--primary); }
+  }
+  .el-timeline-item__timestamp { color: var(--text-secondary); }
 }

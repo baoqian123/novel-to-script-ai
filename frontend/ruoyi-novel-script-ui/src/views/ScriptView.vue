@@ -51,10 +51,10 @@
         <h3>⚡ 流式生成 {{ streamEpisode }} <span v-if="streaming" style="color:#67c23a;font-size:12px">● 接收中...</span></h3>
         <el-button size="small" @click="streamResult='';streaming=false" v-if="!streaming && streamResult">关闭</el-button>
       </div>
-      <pre style="white-space:pre-wrap;font-size:13px;line-height:1.8;padding:0;margin:0">{{ streamResult }}</pre>
+      <pre style="white-space:pre-wrap;font-size:13px;line-height:1.8;padding:0;margin:0;font-family:'Microsoft YaHei','Source Han Sans SC','PingFang SC',sans-serif">{{ streamResult }}</pre>
     </div>
 
-    <div v-if="!store.scripts.length && !generating" class="empty-state">
+    <div v-if="!displayScripts.length && !generating" class="empty-state">
       <div class="icon">📝</div>
       <p>点击上方「生成剧本」开始 AI 自动编写</p>
       <p style="font-size:12px;color:#c0c4cc">需先完成事件提取 →</p>
@@ -62,19 +62,25 @@
 
     <!-- 剧本编辑区 -->
     <div v-else class="script-layout">
-      <!-- 左侧集数列表 -->
+      <!-- 左侧集数列表（去重 + 最新置顶） -->
       <div class="script-ep-list">
+        <div class="ep-list-header">
+          <span style="font-size:12px;color:#909399">📋 分集列表（最新置顶）</span>
+          <span style="font-size:11px;color:#c0c4cc">{{ displayScripts.length }} 集</span>
+        </div>
         <div
-          v-for="ep in store.scripts"
+          v-for="ep in displayScripts"
           :key="ep.id"
           class="ep-item"
           :class="{ active: activeId === ep.id }"
           @click="selectEpisode(ep)"
         >
-          <div class="ep-title">{{ ep.scriptName }}</div>
-          <div class="ep-meta">{{ ep.durationTarget }}s · {{ ep.content ? ep.content.length : 0 }}字
+          <div class="ep-title">{{ ep.scriptName || ('第' + ep.episodeNum + '集') }}</div>
+          <div class="ep-meta">
+            {{ ep.durationTarget }}s · {{ ep.content ? ep.content.length : 0 }}字
             <span v-if="ep.fixCount > 0" style="color:#67c23a;margin-left:4px">✅ 已修正{{ ep.fixCount }}处</span>
           </div>
+          <div class="ep-time" v-if="ep.createTime">{{ formatTime(ep.createTime) }}</div>
         </div>
       </div>
       <!-- 右侧编辑器 -->
@@ -92,8 +98,9 @@
             </el-radio-button>
           </el-radio-group>
           <div style="flex:1"></div>
-          <el-tag v-if="activeEpisode">{{ activeEpisode.scriptName }} · {{ activeEpisode.status }}</el-tag>
-          <el-button size="small" @click="showSnapshots=!showSnapshots;loadSnapshots()">🕐 版本历史</el-button>
+          <el-tag v-if="activeEpisode" size="small">{{ activeEpisode.scriptName || ('第'+activeEpisode.episodeNum+'集') }} · {{ activeEpisode.status === 'reviewed' ? '已审核' : activeEpisode.status === 'draft' ? '草稿' : activeEpisode.status || '未知' }}</el-tag>
+          <el-button size="small" type="warning" @click="handlePolish" :loading="polishing">✨ 润色</el-button>
+          <el-button size="small" @click="handleOpenSnapshots">🕐 版本历史 ({{ snapshotCount }})</el-button>
           <el-button type="primary" size="small" @click="handleSave">💾 保存</el-button>
         </div>
         <div class="editor-body">
@@ -104,12 +111,33 @@
       </div>
     </div>
 
-    <!-- 版本快照对话框 -->
-    <el-dialog v-model="showSnapshots" title="版本历史" width="700px">
-      <div v-if="!snapshots.length" style="text-align:center;padding:20px;color:#999">暂无历史版本</div>
-      <div v-else v-for="(snap, i) in snapshots" :key="i" style="padding:8px 0;border-bottom:1px solid #eee;display:flex;justify-content:space-between;align-items:center">
-        <span style="font-size:13px">📅 {{ snap.time?.substring(0,19) || '未知' }}</span>
-        <el-button size="small" @click="restoreSnapshot(i)">恢复此版本</el-button>
+    <!-- 版本快照对话框（完整功能） -->
+    <el-dialog v-model="showSnapshots" title="版本历史" width="750px" @opened="loadSnapshots">
+      <div v-if="snapshots.length === 0" style="text-align:center;padding:40px 20px;color:#909399">
+        <div style="font-size:48px;margin-bottom:12px">📭</div>
+        <p style="font-size:14px">暂无历史版本</p>
+        <p style="font-size:12px;color:#c0c4cc;margin-top:4px">点击右上角「💾 保存」按钮即可自动生成版本快照</p>
+      </div>
+      <div v-else style="max-height:500px;overflow-y:auto">
+        <div style="font-size:12px;color:#909399;margin-bottom:12px">
+          共 {{ snapshots.length }} 条记录 · 上限20条 · 超出自动删除最早版本
+        </div>
+        <div
+          v-for="(snap, i) in snapshots"
+          :key="i"
+          class="snapshot-item"
+        >
+          <div class="snapshot-header">
+            <span class="snapshot-time">📅 {{ formatSnapTime(snap.time) }}</span>
+            <el-tag size="small" :type="i === 0 ? 'success' : 'info'">{{ i === 0 ? '最新' : 'v' + (snapshots.length - i) }}</el-tag>
+          </div>
+          <div class="snapshot-preview">{{ getSnapPreview(snap.content) }}</div>
+          <div class="snapshot-actions">
+            <el-button size="small" type="primary" @click="handleRestore(i)">
+              ⏪ 回退到此版本
+            </el-button>
+          </div>
+        </div>
       </div>
     </el-dialog>
   </div>
@@ -121,7 +149,8 @@ import { useRoute } from 'vue-router'
 import { useProjectStore } from '@/stores/project'
 import { scriptApi } from '@/api'
 import MarkdownViewer from '@/components/MarkdownViewer.vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { useKeyboard } from '@/composables/useKeyboard'
 
 const route = useRoute()
 const store = useProjectStore()
@@ -135,6 +164,9 @@ const activeId = ref(null)
 const viewMode = ref('md')
 const editText = ref('')
 
+// 使用去重后的分集列表
+const displayScripts = computed(() => store.dedupedScripts)
+
 // 进度条状态
 const generating = ref(false)
 const progressPct = ref(0)
@@ -147,18 +179,13 @@ let elapsedTimer = null
 // 版本快照
 const showSnapshots = ref(false)
 const snapshots = ref([])
-async function loadSnapshots() {
-  if (!activeEpisode.value) return
-  try { snapshots.value = await (await fetch(`/api/novel-script/script/${activeEpisode.value.id}/snapshots`)).json() }
-  catch { snapshots.value = [] }
-}
-async function restoreSnapshot(idx) {
-  try {
-    await fetch(`/api/novel-script/script/${activeEpisode.value.id}/rollback/${idx}`, { method: 'POST' })
-    ElMessage.success('已恢复'); showSnapshots.value = false
-    await store.fetchScripts(projectId)
-  } catch(e) { ElMessage.error(e.message) }
-}
+
+// 当前选中集数的快照数量（显示在按钮上）
+const snapshotCount = computed(() => {
+  if (!activeId.value) return 0
+  const cache = store.snapshotsCache[activeId.value]
+  return cache ? cache.length : 0
+})
 
 // SSE 流式状态
 const streaming = ref(false)
@@ -166,6 +193,75 @@ const streamResult = ref('')
 const streamEpisode = ref('')
 let currentEp = 1
 
+// 润色状态
+const polishing = ref(false)
+
+// 格式化时间
+function formatTime(t) {
+  if (!t) return ''
+  return t.substring(0, 16).replace('T', ' ')
+}
+
+function formatSnapTime(t) {
+  if (!t) return '未知时间'
+  // 后端返回格式: "2026-06-06T14:30:25.123" → "2026-06-06 14:30"
+  return t.substring(0, 16).replace('T', ' ')
+}
+
+function getSnapPreview(content) {
+  if (!content) return '(空内容)'
+  return content.length > 120 ? content.substring(0, 120).replace(/\n/g, ' ') + '...' : content.replace(/\n/g, ' ')
+}
+
+const activeEpisode = computed(() => store.scripts.find(s => s.id === activeId.value))
+
+function selectEpisode(ep) {
+  activeId.value = ep.id
+  editText.value = ep.content || ''
+  viewMode.value = 'md'
+}
+
+// ===== 版本历史 =====
+async function handleOpenSnapshots() {
+  if (!activeEpisode.value) {
+    ElMessage.warning('请先选择一个分集')
+    return
+  }
+  showSnapshots.value = true
+  await loadSnapshots()
+}
+
+async function loadSnapshots() {
+  if (!activeEpisode.value) return
+  snapshots.value = await store.fetchSnapshots(activeEpisode.value.id)
+}
+
+async function handleRestore(idx) {
+  if (!activeEpisode.value) return
+  try {
+    await ElMessageBox.confirm(
+      '确定要回退到此历史版本吗？当前内容将被替换。',
+      '确认回退',
+      { confirmButtonText: '确定回退', cancelButtonText: '取消', type: 'warning' }
+    )
+    const result = await store.rollbackSnapshot(activeEpisode.value.id, idx)
+    // 更新当前编辑区内容
+    editText.value = result.content
+    // 更新本地 scripts 列表中的 content
+    const localIdx = store.scripts.findIndex(s => s.id === activeEpisode.value.id)
+    if (localIdx >= 0) {
+      store.scripts[localIdx].content = result.content
+      store.scripts[localIdx].contentYaml = result.contentYaml
+    }
+    // 刷新快照列表
+    await loadSnapshots()
+    ElMessage.success('已回退到所选版本')
+  } catch (e) {
+    if (e !== 'cancel') ElMessage.error(e.message || '回退失败')
+  }
+}
+
+// ===== 流式生成 =====
 async function handleStreamGenerate() {
   streaming.value = true; streamResult.value = ''; currentEp = 1
   streamEpisode.value = '共' + episodeCount.value + '集，正在生成...'
@@ -181,36 +277,42 @@ async function handleStreamGenerate() {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ projectId, episodeNum: ep, totalEpisodes: episodeCount.value, config })
       })
-    const reader = res.body.getReader(); const decoder = new TextDecoder('utf-8', { stream: true })
-    let buffer = ''
-    while (true) {
-      const { done, value } = await reader.read()
-      if (done) break
-      buffer += decoder.decode(value, { stream: true })
-      const lines = buffer.split('\n'); buffer = lines.pop() || ''
-      for (const line of lines) {
-        if (line.startsWith('event:chunk')) continue
-        if (line.startsWith('event:start')) { streamEpisode.value = line.replace('data:',''); continue }
-        if (line.startsWith('event:done')) { streamResult.value += '\n\n✅ 第' + (currentEp+1) + '集完成'; currentEp++; continue }
-        if (line.startsWith('event:error')) { streamResult.value += '\n❌ ' + line.replace('data:',''); break }
-        if (line.startsWith('data:')) streamResult.value += line.substring(5)
+      const reader = res.body.getReader()
+      // 使用 fatal: true 严格模式：遇非法UTF-8字节立即报错而非静默填入 U+FFFD
+      const decoder = new TextDecoder('utf-8', { fatal: true })
+      let buffer = ''
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        try {
+          buffer += decoder.decode(value, { stream: true })
+        } catch (decodeErr) {
+          // 严格模式解码失败 → 回退容错解码 + 过滤 U+FFFD 替换字符
+          const fallbackDecoder = new TextDecoder('utf-8', { fatal: false })
+          const fallback = fallbackDecoder.decode(value, { stream: true })
+          // 删除 Unicode 替换字符 U+FFFD（�）
+          buffer += fallback.replace(/�/g, '')
+        }
+        const lines = buffer.split('\n'); buffer = lines.pop() || ''
+        for (const line of lines) {
+          if (line.startsWith('event:chunk')) continue
+          if (line.startsWith('event:start')) { streamEpisode.value = line.replace('data:',''); continue }
+          if (line.startsWith('event:done')) { streamResult.value += '\n\n✅ 第' + ep + '集完成'; currentEp++; continue }
+          if (line.startsWith('event:error')) { streamResult.value += '\n❌ ' + line.replace('data:',''); break }
+          if (line.startsWith('data:')) {
+            // 二次清洗 data 内容中的 U+FFFD 和异常字符
+            streamResult.value += line.substring(5).replace(/[�￼]/g, '').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '')
+          }
+        }
       }
-    }
-      } catch(e) { streamResult.value += '\n❌ 中断: ' + e.message; break }
-    }
-    streamResult.value += '\n\n--- 全部完成 ---'
-    await store.fetchScripts(projectId)
+    } catch(e) { streamResult.value += '\n❌ 中断: ' + e.message; break }
+  }
+  streamResult.value += '\n\n--- 全部完成 ---'
+  await store.fetchScripts(projectId)
   streaming.value = false
 }
 
-const activeEpisode = computed(() => store.scripts.find(s => s.id === activeId.value))
-
-function selectEpisode(ep) {
-  activeId.value = ep.id
-  editText.value = ep.content || ''
-  viewMode.value = 'md'
-}
-
+// ===== 批量生成 =====
 function startProgress(targetCount) {
   generating.value = true
   progressPct.value = 0
@@ -218,10 +320,8 @@ function startProgress(targetCount) {
   elapsed.value = 0
   reviewCount.value = 0
 
-  // 每秒更新耗时
   elapsedTimer = setInterval(() => { elapsed.value++ }, 1000)
 
-  // 每 1.5 秒轮询脚本列表，更新真实进度
   progressTimer = setInterval(async () => {
     try {
       const scripts = await scriptApi.list(projectId)
@@ -229,7 +329,6 @@ function startProgress(targetCount) {
       progressPct.value = Math.round(done / targetCount * 100)
       if (done > 0) {
         progressText.value = `正在生成第 ${Math.min(done + 1, targetCount)}/${targetCount} 集...`
-        // 统计已修正数
         reviewCount.value = scripts.reduce((sum, s) => sum + (s.fixCount || 0), 0)
       }
       if (done >= targetCount) {
@@ -261,32 +360,96 @@ async function handleGenerate() {
       artStyle: artStyle.value,
       strategy: strategy.value
     })
-    if (store.scripts.length) {
-      activeId.value = store.scripts[0].id
-      editText.value = store.scripts[0].content || ''
+    if (displayScripts.value.length) {
+      activeId.value = displayScripts.value[0].id
+      editText.value = displayScripts.value[0].content || ''
     }
     progressPct.value = 100
     progressText.value = '全部完成！'
-    ElMessage.success(`剧本生成完成！共 ${store.scripts.length} 集`)
+    ElMessage.success(`剧本生成完成！共 ${displayScripts.value.length} 集`)
   } catch (e) { ElMessage.error(e.message) }
   setTimeout(clearProgress, 2500)
 }
 
+// ===== 保存（自动生成版本快照） =====
 async function handleSave() {
   if (!activeEpisode.value) return
   const content = viewMode.value === 'edit' ? editText.value : activeEpisode.value.content
   try {
     await store.updateScript(activeEpisode.value.id, content)
-    ElMessage.success('保存成功')
+    // 刷新当前快照数量显示
+    await loadSnapshots()
+    ElMessage.success('保存成功（版本快照已自动生成）')
   } catch (e) { ElMessage.error(e.message) }
 }
+
+// ===== ✨ AI 智能润色 =====
+async function handlePolish() {
+  if (!activeEpisode.value) return
+
+  let instruction = '优化措辞，增强对白张力，保持剧情结构不变'
+  try {
+    const { value } = await ElMessageBox.prompt(
+      '请输入润色要求：',
+      'AI 智能润色',
+      { confirmButtonText: '开始润色', cancelButtonText: '取消',
+        inputValue: instruction,
+        inputPlaceholder: '如：让台词更有江湖气息、缩短场景描述...' }
+    )
+    if (value) instruction = value
+  } catch { return } // 用户取消
+
+  polishing.value = true
+  try {
+    const res = await fetch(`/api/novel-script/script/${activeEpisode.value.id}/polish`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ instruction })
+    })
+    if (!res.ok) throw new Error(await res.text() || '润色失败')
+    const polished = await res.json()
+
+    // 更新本地数据
+    const idx = store.scripts.findIndex(s => s.id === activeEpisode.value.id)
+    if (idx >= 0) {
+      store.scripts[idx].content = polished.content
+      store.scripts[idx].contentYaml = polished.contentYaml
+      store.scripts[idx].status = polished.status
+    }
+    editText.value = polished.content
+    await store.fetchSnapshots(activeEpisode.value.id)
+    ElMessage.success('润色完成！可在版本历史中回退')
+  } catch (e) {
+    ElMessage.error(e.message || '润色失败')
+  }
+  polishing.value = false
+}
+
+// ===== ⌨️ 键盘快捷键 =====
+useKeyboard({
+  'Ctrl+s': () => handleSave(),
+  'Ctrl+g': () => handleGenerate(),
+  'Ctrl+1': () => { viewMode.value = 'md' },
+  'Ctrl+2': () => { viewMode.value = 'yaml' },
+  'Ctrl+3': () => { viewMode.value = 'edit' },
+  'Escape': () => { if (showSnapshots.value) showSnapshots.value = false },
+})
 </script>
 
 <style scoped>
-.gen-settings { display: flex; align-items: center; gap: 8px; }
+.gen-settings { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .setting-label { font-size: 12px; color: #909399; }
+
+/* 分集列表 */
+.ep-list-header {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 6px 12px 10px; border-bottom: 1px solid #eee; margin-bottom: 4px;
+}
 .ep-title { font-weight: 500; }
 .ep-meta { font-size: 11px; color: #909399; margin-top: 2px; }
+.ep-time { font-size: 10px; color: #c0c4cc; margin-top: 2px; }
+
+/* 进度条 */
 .progress-bar-wrap {
   height: 8px; background: #e4e7ed; border-radius: 4px; overflow: hidden;
 }
@@ -296,4 +459,22 @@ async function handleSave() {
   transition: width 0.5s ease;
   min-width: 2%;
 }
+
+/* 版本快照 */
+.snapshot-item {
+  padding: 12px; margin-bottom: 8px;
+  border: 1px solid #ebeef5; border-radius: 8px;
+  background: #fafafa; transition: all .15s;
+}
+.snapshot-item:hover { border-color: #667eea; background: #f5f7ff; }
+.snapshot-header {
+  display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;
+}
+.snapshot-time { font-size: 13px; font-weight: 500; color: #303133; }
+.snapshot-preview {
+  font-size: 12px; color: #909399; line-height: 1.6;
+  max-height: 40px; overflow: hidden; margin-bottom: 8px;
+  font-family: 'Microsoft YaHei', 'Source Han Sans SC', 'PingFang SC', sans-serif;
+}
+.snapshot-actions { display: flex; justify-content: flex-end; }
 </style>

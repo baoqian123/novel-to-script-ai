@@ -48,10 +48,16 @@ export const scriptApi = {
   }),
   update: (id, content) => http.put(`/script/${id}`, { content }),
   exportYaml: (projectId) => http.get(`/script/export-yaml/${projectId}`),
-  exportText: (projectId) => http.get(`/script/export-text/${projectId}`, { responseType: 'text' })
+  exportText: (projectId) => http.get(`/script/export-text/${projectId}`, { responseType: 'text' }),
+  // 版本快照
+  getSnapshots: (scriptId) => http.get(`/script/${scriptId}/snapshots`),
+  rollbackSnapshot: (scriptId, index) => http.post(`/script/${scriptId}/rollback/${index}`),
+  // 润色 + 字幕导出
+  polish: (scriptId, instruction) => http.post(`/script/${scriptId}/polish`, { instruction }),
+  exportSrt: (projectId) => http.get(`/script/export-srt/${projectId}`, { responseType: 'text' })
 }
 
 // ===== 工作流 API =====
 export const workflowApi = {
-  run: (projectId, episodeCount, config) => http.post('/auto-run', { projectId, episodeCount, config })
+  run: (projectId, episodeCount, config) => http.post('/workflow/run', { projectId, episodeCount, config })
 }

@@ -35,7 +35,11 @@ const rendered = computed(() => renderMd(props.content))
 </script>
 
 <style scoped>
-.md-viewer { line-height: 2; font-size: 14px; color: #303133; }
+.md-viewer {
+  line-height: 2; font-size: 14px; color: #303133;
+  /* 固定中文字体，规避字符缺失导致方框乱码 */
+  font-family: 'Source Han Sans SC', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', 'Hiragino Sans GB', 'WenQuanYi Micro Hei', sans-serif;
+}
 .md-viewer :deep(h1) { font-size: 20px; font-weight: 700; margin: 16px 0 8px; padding-bottom: 8px; border-bottom: 2px solid #667eea; }
 .md-viewer :deep(h2) { font-size: 17px; font-weight: 600; margin: 14px 0 6px; color: #667eea; }
 .md-viewer :deep(h3) { font-size: 15px; font-weight: 600; margin: 10px 0 4px; }

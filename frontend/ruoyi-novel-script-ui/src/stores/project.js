@@ -8,6 +8,8 @@ export const useProjectStore = defineStore('project', {
     chapters: [],
     characters: [],
     scripts: [],
+    // 版本快照缓存: { [scriptId]: [{time, content}, ...] }
+    snapshotsCache: {},
     loading: {
       projects: false,
       chapters: false,
@@ -35,6 +37,26 @@ export const useProjectStore = defineStore('project', {
       if (state.chapters.some(c => c.eventState === 1)) return 2
       if (state.chapters.length > 0) return 1
       return 0
+    },
+    /**
+     * 去重 + 排序后的分集列表
+     * 规则：同 episodeNum 只保留最新一条（createTime 最大），整体按 createTime 倒序
+     */
+    dedupedScripts(state) {
+      const seen = new Map()
+      // 先按 createTime 倒序排列，确保最新在前
+      const sorted = [...state.scripts].sort((a, b) => {
+        const ta = a.createTime ? new Date(a.createTime).getTime() : 0
+        const tb = b.createTime ? new Date(b.createTime).getTime() : 0
+        return tb - ta // 倒序：最新在前
+      })
+      // 遍历去重：同 episodeNum 只保留首次出现的（即最新的）
+      return sorted.filter(s => {
+        const ep = s.episodeNum
+        if (seen.has(ep)) return false
+        seen.set(ep, true)
+        return true
+      })
     }
   },
 
@@ -115,9 +137,38 @@ export const useProjectStore = defineStore('project', {
       } finally { this.loading.generating = false }
     },
     async updateScript(id, content) {
-      await scriptApi.update(id, content)
+      const result = await scriptApi.update(id, content)
       const idx = this.scripts.findIndex(s => s.id === id)
-      if (idx >= 0) this.scripts[idx].content = content
+      if (idx >= 0) {
+        this.scripts[idx].content = content
+        this.scripts[idx].contentYaml = result.contentYaml
+        this.scripts[idx].status = result.status
+      }
+      // 保存后刷新快照缓存
+      await this.fetchSnapshots(id)
+    },
+
+    // 版本快照
+    async fetchSnapshots(scriptId) {
+      try {
+        const snaps = await scriptApi.getSnapshots(scriptId)
+        this.snapshotsCache[scriptId] = snaps || []
+        return this.snapshotsCache[scriptId]
+      } catch {
+        this.snapshotsCache[scriptId] = []
+        return []
+      }
+    },
+    async rollbackSnapshot(scriptId, index) {
+      const result = await scriptApi.rollbackSnapshot(scriptId, index)
+      const idx = this.scripts.findIndex(s => s.id === scriptId)
+      if (idx >= 0) {
+        this.scripts[idx].content = result.content
+        this.scripts[idx].contentYaml = result.contentYaml
+        this.scripts[idx].status = result.status
+      }
+      await this.fetchSnapshots(scriptId)
+      return result
     }
   }
 })
