@@ -1,9 +1,16 @@
 # 七牛云 1024 入营考核 — 题目三：AI 小说转剧本工具
 
 > **参赛题目**：题目三 — AI 小说转剧本工具  
-> **项目名称**：RuoYi-AI Novel-to-Script  
+> **项目名称**：Novel-to-Script AI  
+> **基于平台**：[RuoYi-AI](https://github.com/ageerle/ruoyi-ai) — 企业级AI助手平台（MIT 开源协议）  
 > **技术栈**：Spring Boot 3 + Vue 3 + LangChain4j + DeepSeek V4 + Element Plus  
 > **提交日期**：2026-06-07
+
+---
+
+## 项目背景
+
+本项目基于开源框架 **RuoYi-AI** 构建。RuoYi-AI 是一个成熟的企业级 AI 全栈平台，提供多智能体协同、Supervisor 模式编排、RAG 知识库、可视化流程编排等基础能力。本工具复用 RuoYi-AI 的 **LangChain4j Agent 框架**、**Skill 配置化系统**、**模型管理** 和 **RBAC 权限体系**，聚焦于「小说 → 剧本」的垂直场景，实现了完整的事件提取→角色识别→骨架生成→剧本编写→结构化 YAML 输出的 AI 工作链路。
 
 ---
 
@@ -187,6 +194,8 @@ scenes:                   # 场景列表（核心）
 ---
 
 ## 五、技术架构
+
+> 本工具基于 RuoYi-AI 平台构建。RuoYi-AI 提供 **Spring Boot 3.5 微服务骨架**、**MyBatis-Plus ORM**、**Sa-Token 认证**、**LangChain4j Agent 编排** 以及 **Skill 文件化管理** 等基础能力。我们在其之上聚焦「小说转剧本」垂直场景，新增了5个领域模型、5个 Mapper、3个 Service、7个 Controller、6个 AI Agent 和10个前端视图。
 
 ```
 ┌──────────────────────────────────────────────────────────┐
