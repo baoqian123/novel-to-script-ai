@@ -6,6 +6,7 @@
         <div style="display:flex;gap:8px">
           <el-button type="primary" @click="handleExportYaml">📦 导出全部 YAML</el-button>
           <el-button @click="handleExportText">📄 导出全部 TXT</el-button>
+          <el-button type="success" @click="handleExportSrt">🎬 导出 SRT 字幕</el-button>
           <el-button type="warning" @click="$router.push(`/project/${projectId}/print`)">🖨️ 打印 PDF</el-button>
         </div>
       </div>
@@ -68,6 +69,18 @@ async function handleExportText() {
     const text = await scriptApi.exportText(projectId)
     download(text, '剧本.txt', 'text/plain;charset=utf-8')
     ElMessage.success('TXT 导出成功')
+  } catch (e) { ElMessage.error(e.message) }
+}
+
+async function handleExportSrt() {
+  try {
+    const srt = await scriptApi.exportSrt(projectId)
+    if (!srt || srt.trim() === '') {
+      ElMessage.warning('未提取到对白，无法生成字幕')
+      return
+    }
+    download(srt, '字幕.srt', 'text/plain;charset=utf-8')
+    ElMessage.success('SRT 字幕导出成功')
   } catch (e) { ElMessage.error(e.message) }
 }
 

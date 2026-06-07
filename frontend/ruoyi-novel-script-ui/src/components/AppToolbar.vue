@@ -10,8 +10,14 @@
         </template>
       </span>
     </div>
-    <div class="toolbar-center"></div>
+    <div class="toolbar-center">
+      <span v-if="project && shortcutHint" class="shortcut-hint">{{ shortcutHint }}</span>
+    </div>
     <div class="toolbar-right">
+      <!-- 暗色模式切换 -->
+      <el-button size="small" circle @click="toggleDark" :title="isDark ? '切换亮色模式' : '切换暗色模式'">
+        {{ isDark ? '☀️' : '🌙' }}
+      </el-button>
       <el-tag v-if="project" size="small" :type="statusType">{{ statusText }}</el-tag>
       <el-select
         v-model="selectedId"
@@ -28,7 +34,7 @@
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useProjectStore } from '@/stores/project'
 
@@ -37,6 +43,33 @@ const router = useRouter()
 const store = useProjectStore()
 
 const selectedId = ref(null)
+const isDark = ref(false)
+
+// 初始化暗色模式
+onMounted(() => {
+  const saved = localStorage.getItem('ruoyi-dark-mode')
+  if (saved === 'true' || (saved === null && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+    isDark.value = true
+    document.body.classList.add('dark')
+  }
+})
+
+function toggleDark() {
+  isDark.value = !isDark.value
+  document.body.classList.toggle('dark', isDark.value)
+  localStorage.setItem('ruoyi-dark-mode', isDark.value ? 'true' : 'false')
+}
+
+// 快捷键提示（根据当前路由显示）
+const shortcutHint = ref('')
+function updateHint() {
+  const path = route.path
+  if (path.includes('/script')) shortcutHint.value = 'Ctrl+S 保存 | Ctrl+G 生成 | Ctrl+1/2/3 切换视图'
+  else if (path.includes('/chapters')) shortcutHint.value = 'Ctrl+N 添加章节'
+  else shortcutHint.value = ''
+}
+watch(() => route.path, updateHint, { immediate: true })
+
 const project = computed(() => store.currentProject)
 const statusText = computed(() => {
   const s = project.value?.status
@@ -82,6 +115,10 @@ function switchProject(id) {
   .project-name { color: #303133; font-weight: 600; font-size: 15px; }
   .meta { font-size: 12px; color: #909399; margin-left: 6px; }
 }
-.toolbar-center { flex: 1; }
+.toolbar-center { flex: 1; text-align: center; }
+.shortcut-hint {
+  font-size: 11px; color: #c0c4cc; background: #f5f7fa;
+  padding: 3px 12px; border-radius: 10px;
+}
 .toolbar-right { display: flex; align-items: center; gap: 8px; }
 </style>
