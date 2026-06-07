@@ -10,7 +10,7 @@
 
 ## 🎥 项目演示视频
 
-> 📹 **演示视频链接**：[【待替换】点击查看完整操作演示]()
+> 📹 **演示视频链接**：[点击查看完整操作演示](https://www.bilibili.com/video/BV16SE46bERf/)
 
 <div align="center">
 

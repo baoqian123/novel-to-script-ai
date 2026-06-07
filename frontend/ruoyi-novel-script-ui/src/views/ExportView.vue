@@ -26,7 +26,7 @@
               <div style="display:flex;justify-content:space-between;align-items:center">
                 <span style="font-weight:600">{{ ep.scriptName }}</span>
                 <el-tag size="small" :type="ep.status === 'published' ? 'success' : 'warning'">
-                  {{ ep.status === 'published' ? '已发布' : ep.status === 'reviewed' ? '已审核' : '草稿' }}
+                  {{ ep.status === 'published' ? '已发布' : ep.status === 'reviewed' ? '🔧 已修正' : '✅ 通过' }}
                 </el-tag>
               </div>
             </template>

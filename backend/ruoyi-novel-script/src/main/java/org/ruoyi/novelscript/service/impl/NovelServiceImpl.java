@@ -160,10 +160,11 @@ public class NovelServiceImpl implements INovelService {
             event.setChapterId(chapter.getId());
             event.setProjectId(chapter.getProjectId());
             event.setEventName(eventData.getOrDefault("coreEvent", "未知事件").substring(0, Math.min(50, eventData.getOrDefault("coreEvent", "").length())));
-            event.setEventDesc(eventData.getOrDefault("coreEvent", eventLine));
-            event.setCharactersInvolved(eventData.getOrDefault("characters", ""));
-            event.setMainLineRelevance(eventData.getOrDefault("mainLineRelevance", "medium"));
-            event.setInfoDensity(eventData.getOrDefault("infoDensity", "medium"));
+            event.setEventDesc(truncate(eventData.getOrDefault("coreEvent", eventLine), 500));
+            event.setCharactersInvolved(truncate(eventData.getOrDefault("characters", ""), 100));
+            // mainLineRelevance 截断到20字符，避免Data too long错误
+            event.setMainLineRelevance(truncate(eventData.getOrDefault("mainLineRelevance", "medium"), 20));
+            event.setInfoDensity(truncate(eventData.getOrDefault("infoDensity", "medium"), 10));
             event.setEmotionTags(eventData.getOrDefault("emotionTags", ""));
             event.setCreateTime(LocalDateTime.now());
 
@@ -210,5 +211,11 @@ public class NovelServiceImpl implements INovelService {
                 .last("LIMIT 1")
         );
         return lastChapter != null ? lastChapter.getChapterIndex() : 0;
+    }
+
+    /** 截断字符串，防止数据库字段超长 */
+    private String truncate(String str, int maxLen) {
+        if (str == null) return null;
+        return str.length() > maxLen ? str.substring(0, maxLen) : str;
     }
 }

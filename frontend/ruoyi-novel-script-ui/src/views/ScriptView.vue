@@ -98,7 +98,7 @@
             </el-radio-button>
           </el-radio-group>
           <div style="flex:1"></div>
-          <el-tag v-if="activeEpisode" size="small">{{ activeEpisode.scriptName || ('第'+activeEpisode.episodeNum+'集') }} · {{ activeEpisode.status === 'reviewed' ? '已审核' : activeEpisode.status === 'draft' ? '草稿' : activeEpisode.status || '未知' }}</el-tag>
+          <el-tag v-if="activeEpisode" size="small">{{ activeEpisode.scriptName || ('第'+activeEpisode.episodeNum+'集') }} · {{ activeEpisode.status === 'reviewed' ? '🔧 已修正' : activeEpisode.status === 'draft' ? '✅ 通过' : activeEpisode.status || '未知' }}</el-tag>
           <el-button size="small" type="warning" @click="handlePolish" :loading="polishing">✨ 润色</el-button>
           <el-button size="small" @click="handleOpenSnapshots">🕐 版本历史 ({{ snapshotCount }})</el-button>
           <el-button type="primary" size="small" @click="handleSave">💾 保存</el-button>
@@ -213,7 +213,10 @@ function getSnapPreview(content) {
   return content.length > 120 ? content.substring(0, 120).replace(/\n/g, ' ') + '...' : content.replace(/\n/g, ' ')
 }
 
-const activeEpisode = computed(() => store.scripts.find(s => s.id === activeId.value))
+const activeEpisode = computed(() => {
+  if (!Array.isArray(store.scripts)) return null
+  return store.scripts.find(s => s.id === activeId.value)
+})
 
 function selectEpisode(ep) {
   activeId.value = ep.id
@@ -261,7 +264,7 @@ async function handleRestore(idx) {
   }
 }
 
-// ===== 流式生成 =====
+// ===== 流式生成（标准 SSE 解析：单实例TextDecoder + stream模式） =====
 async function handleStreamGenerate() {
   streaming.value = true; streamResult.value = ''; currentEp = 1
   streamEpisode.value = '共' + episodeCount.value + '集，正在生成...'
@@ -273,35 +276,63 @@ async function handleStreamGenerate() {
     if (!streaming.value) break
     streamEpisode.value = '第' + ep + '/' + episodeCount.value + '集...'
     try {
-      const res = await fetch('/api/novel-script/script/generate-stream', {
+      const res = await fetch('http://localhost:6039/api/novel-script/script/generate-stream', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ projectId, episodeNum: ep, totalEpisodes: episodeCount.value, config })
       })
+      if (!res.ok) { streamResult.value += '\n❌ HTTP ' + res.status; break }
+
       const reader = res.body.getReader()
-      // 使用 fatal: true 严格模式：遇非法UTF-8字节立即报错而非静默填入 U+FFFD
-      const decoder = new TextDecoder('utf-8', { fatal: true })
+      // 整个流只创建一次 TextDecoder — 不在循环里反复 new
+      const decoder = new TextDecoder('utf-8')
       let buffer = ''
+
       while (true) {
         const { done, value } = await reader.read()
-        if (done) break
-        try {
-          buffer += decoder.decode(value, { stream: true })
-        } catch (decodeErr) {
-          // 严格模式解码失败 → 回退容错解码 + 过滤 U+FFFD 替换字符
-          const fallbackDecoder = new TextDecoder('utf-8', { fatal: false })
-          const fallback = fallbackDecoder.decode(value, { stream: true })
-          // 删除 Unicode 替换字符 U+FFFD（�）
-          buffer += fallback.replace(/�/g, '')
+        if (done) {
+          // 流结束，flush 解码器内部缓冲的残留字节
+          buffer += decoder.decode()
+          break
         }
-        const lines = buffer.split('\n'); buffer = lines.pop() || ''
-        for (const line of lines) {
-          if (line.startsWith('event:chunk')) continue
-          if (line.startsWith('event:start')) { streamEpisode.value = line.replace('data:',''); continue }
-          if (line.startsWith('event:done')) { streamResult.value += '\n\n✅ 第' + ep + '集完成'; currentEp++; continue }
-          if (line.startsWith('event:error')) { streamResult.value += '\n❌ ' + line.replace('data:',''); break }
+        // 解码当前 chunk，保留不完整多字节字符在解码器内部缓冲
+        buffer += decoder.decode(value, { stream: true })
+
+        // 按 \n\n 拆分完整 SSE 事件，不完整事件留在 buffer
+        const events = buffer.split('\n\n')
+        buffer = events.pop() || ''
+
+        for (const event of events) {
+          if (!event.trim()) continue
+          // 提取 event: 和 data: 字段
+          let eventType = ''
+          let eventData = ''
+          for (const line of event.split('\n')) {
+            if (line.startsWith('event:')) eventType = line.substring(6)
+            else if (line.startsWith('data:')) {
+              // SSE 标准: "data: " 有一个空格，去掉 "data:" 及可选空格
+              const val = line.substring(5)
+              eventData += (eventData ? '\n' : '') + (val.startsWith(' ') ? val.substring(1) : val)
+            }
+          }
+          // 直接追加，不做任何过滤/清洗/正则替换
+          if (eventType === 'start') {
+            streamEpisode.value = eventData
+          } else if (eventType === 'chunk') {
+            streamResult.value += eventData
+          } else if (eventType === 'done') {
+            streamResult.value += '\n\n✅ 第' + ep + '集完成'
+            currentEp++
+          } else if (eventType === 'error') {
+            streamResult.value += '\n❌ ' + eventData
+          }
+        }
+      }
+      // 流结束后处理 buffer 中剩余事件
+      if (buffer.trim()) {
+        for (const line of buffer.split('\n')) {
           if (line.startsWith('data:')) {
-            // 二次清洗 data 内容中的 U+FFFD 和异常字符
-            streamResult.value += line.substring(5).replace(/[�￼]/g, '').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '')
+            const val = line.substring(5)
+            streamResult.value += (val.startsWith(' ') ? val.substring(1) : val)
           }
         }
       }

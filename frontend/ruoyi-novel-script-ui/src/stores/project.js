@@ -43,6 +43,7 @@ export const useProjectStore = defineStore('project', {
      * 规则：同 episodeNum 只保留最新一条（createTime 最大），整体按 createTime 倒序
      */
     dedupedScripts(state) {
+      if (!Array.isArray(state.scripts)) return []
       const seen = new Map()
       // 先按 createTime 倒序排列，确保最新在前
       const sorted = [...state.scripts].sort((a, b) => {
@@ -91,7 +92,7 @@ export const useProjectStore = defineStore('project', {
       await this.fetchChapters(projectId)
       await this.fetchProject(projectId)
     },
-    async eventProgress(projectId) { return await chapterApi.eventProgress(projectId) },
+    async fetchEventProgress(projectId) { return await chapterApi.eventProgress(projectId) },
     async extractEvents(projectId, chapterIds) {
       this.loading.extracting = true
       try {
@@ -101,6 +102,7 @@ export const useProjectStore = defineStore('project', {
         while (retry < 60) {
           await new Promise(r => setTimeout(r, 2000))
           await this.fetchChapters(projectId)
+          // 用 getter 检查进度（Pinia 中 this.xxx 访问 getter）
           if (this.eventProgress >= 100) break
           retry++
         }
@@ -126,15 +128,20 @@ export const useProjectStore = defineStore('project', {
     // 剧本
     async fetchScripts(projectId) {
       this.loading.scripts = true
-      try { this.scripts = await scriptApi.list(projectId) }
+      try {
+        const result = await scriptApi.list(projectId)
+        this.scripts = Array.isArray(result) ? result : []
+      } catch { this.scripts = [] }
       finally { this.loading.scripts = false }
     },
     async generateScript(projectId, episodeCount, config) {
       this.loading.generating = true
       try {
-        this.scripts = await scriptApi.generate(projectId, episodeCount, config)
+        const result = await scriptApi.generate(projectId, episodeCount, config)
+        this.scripts = Array.isArray(result) ? result : (this.scripts || [])
         await this.fetchProject(projectId)
-      } finally { this.loading.generating = false }
+      } catch { /* scripts保持原值 */ }
+      finally { this.loading.generating = false }
     },
     async updateScript(id, content) {
       const result = await scriptApi.update(id, content)

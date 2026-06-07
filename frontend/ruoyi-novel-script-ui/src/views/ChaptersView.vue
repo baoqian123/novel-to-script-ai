@@ -155,7 +155,7 @@ async function handleExtract() {
     await store.extractEvents(projectId, null)
     // 轮询进度
     const poll = setInterval(async () => {
-      const { progress, completed, total } = await store.eventProgress(projectId)
+      const { progress, completed, total } = await store.fetchEventProgress(projectId)
       extractProgress.value = progress
       extractProgressText.value = `已提取 ${completed}/${total} 章`
       if (progress >= 100) { clearInterval(poll); extractProgressText.value = '提取完成！' }
