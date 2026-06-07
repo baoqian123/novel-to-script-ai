@@ -82,6 +82,15 @@ function nodeColor(type) {
   return type === 'protagonist' ? '#f56c6c' : type === 'antagonist' ? '#303133' : '#667eea'
 }
 
+async function handleExtract() {
+  try {
+    await store.extractCharacters(projectId)
+    ElMessage.success('角色提取完成')
+    await nextTick()
+    initGraph()
+  } catch (e) { ElMessage.error(e.message) }
+}
+
 onMounted(async () => {
   await store.fetchCharacters(projectId)
   await nextTick()
