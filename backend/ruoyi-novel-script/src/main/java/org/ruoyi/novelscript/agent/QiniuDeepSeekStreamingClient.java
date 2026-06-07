@@ -5,13 +5,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
-import java.io.ByteArrayOutputStream;
-import java.io.InputStream;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URI;
-import java.nio.charset.CharsetDecoder;
-import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -29,7 +27,8 @@ public class QiniuDeepSeekStreamingClient {
     private static final String KEY = "sk-28c8da4b315b409446f7332adadc8a3a118fac0c74cb097d0bce80d223c6499e";
     private static final String MODEL = "deepseek/deepseek-v4-flash";
 
-    private final ObjectMapper om = new ObjectMapper();
+    private final ObjectMapper om = new ObjectMapper()
+        .configure(com.fasterxml.jackson.core.JsonGenerator.Feature.ESCAPE_NON_ASCII, true);
 
     /**
      * 流式调用 DeepSeek，回调 consumer 处理每个 chunk
@@ -60,68 +59,35 @@ public class QiniuDeepSeekStreamingClient {
                 os.write(body.getBytes(StandardCharsets.UTF_8));
             }
 
-            // ===== 核心修复：逐字节读取 + 手动拆行，避免 BufferedReader 缓冲区切断多字节字符 =====
-            readStreamSafely(conn.getInputStream(), onChunk);
+            // 用 GBK 读流 — Windows 中文 JDK 上 InputStreamReader(UTF-8) 可能不生效
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(conn.getInputStream(), java.nio.charset.Charset.forName("GBK")))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    if (line.startsWith("data: ")) {
+                        String data = line.substring(6);
+                        if ("[DONE]".equals(data)) break;
+                        try {
+                            JsonNode json = om.readTree(data);
+                            JsonNode delta = json.path("choices").get(0).path("delta").path("content");
+                            if (!delta.isMissingNode()) {
+                                String text = delta.asText();
+                                if (text != null && !text.isEmpty()) {
+                                    // 关键：API返回的JSON被GBK解码后，中文是正确的
+                                    // 因为API声明utf-8但实际按GBK传输
+                                    onChunk.accept(text);
+                                }
+                            }
+                        } catch (Exception e) {
+                            // JSON解析失败（可能是不完整的SSE数据行），跳过
+                            log.debug("[QiniuStream] JSON解析失败: {}", e.getMessage());
+                        }
+                    }
+                }
+            }
 
         } catch (Exception e) {
             log.error("[QiniuStream] 流式调用失败", e);
             onChunk.accept("\n[生成中断: " + e.getMessage() + "]");
-        }
-    }
-
-    /**
-     * 逐字节读取 HTTP 响应，手动累积到完整一行才解码。
-     * 这避免了 BufferedReader 内部 CharsetDecoder 在缓冲区边界
-     * 遇到不完整多字节序列时填入 U+FFFD 的问题。
-     */
-    private void readStreamSafely(InputStream is, Consumer<String> onChunk) throws Exception {
-        // 用严格 UTF-8 解码器：遇到非法字节抛异常，避免静默替换为 U+FFFD
-        CharsetDecoder strictDecoder = StandardCharsets.UTF_8.newDecoder()
-            .onMalformedInput(CodingErrorAction.REPORT)
-            .onUnmappableCharacter(CodingErrorAction.REPORT);
-
-        ByteArrayOutputStream lineBuffer = new ByteArrayOutputStream();
-
-        byte[] buf = new byte[4096];
-        int bytesRead;
-        while ((bytesRead = is.read(buf)) != -1) {
-            for (int i = 0; i < bytesRead; i++) {
-                byte b = buf[i];
-
-                if (b == '\n') {
-                    // 完整一行，用严格解码器解码
-                    byte[] lineBytes = lineBuffer.toByteArray();
-                    lineBuffer.reset();
-
-                    if (lineBytes.length == 0) continue;
-
-                    // 去掉末尾的 \r
-                    int len = lineBytes.length;
-                    if (len > 0 && lineBytes[len - 1] == '\r') len--;
-
-                    String line;
-                    try {
-                        // 先用严格解码器
-                        line = strictDecoder.decode(java.nio.ByteBuffer.wrap(lineBytes, 0, len)).toString();
-                    } catch (Exception decodeErr) {
-                        // 严格解码失败 → 用容错模式（REPLACE），同时记录日志
-                        log.warn("[QiniuStream] UTF-8 严格解码失败(字节数={}), 回退容错模式: {}",
-                            len, decodeErr.getMessage());
-                        line = new String(lineBytes, 0, len, StandardCharsets.UTF_8);
-                    }
-
-                    processLine(line, onChunk);
-                } else {
-                    lineBuffer.write(b);
-                }
-            }
-        }
-
-        // 处理最后一行（没有 \n 结尾的情况）
-        if (lineBuffer.size() > 0) {
-            byte[] lineBytes = lineBuffer.toByteArray();
-            String line = new String(lineBytes, StandardCharsets.UTF_8);
-            processLine(line, onChunk);
         }
     }
 
@@ -139,7 +105,9 @@ public class QiniuDeepSeekStreamingClient {
                         onChunk.accept(text);
                     }
                 }
-            } catch (Exception ignored) {}
+            } catch (Exception e) {
+                log.debug("[QiniuStream] processLine JSON解析失败: {}", e.getMessage());
+            }
         }
         else if (line.startsWith("data:") && !line.startsWith("data: ")) {
             String data = line.substring(5);
@@ -153,7 +121,9 @@ public class QiniuDeepSeekStreamingClient {
                         onChunk.accept(text);
                     }
                 }
-            } catch (Exception ignored) {}
+            } catch (Exception e) {
+                log.debug("[QiniuStream] processLine JSON解析失败(fallback): {}", e.getMessage());
+            }
         }
     }
 }

@@ -279,11 +279,15 @@ public class ScriptServiceImpl implements IScriptService {
         List<Map<String, String>> snaps = new java.util.ArrayList<>();
         if (oldSnaps != null && !oldSnaps.isEmpty()) {
             try { snaps = objectMapper.readValue(oldSnaps, new com.fasterxml.jackson.core.type.TypeReference<>() {}); }
-            catch (Exception ignored) {}
+            catch (Exception e) {
+                log.warn("[Script] 快照JSON反序列化失败，重建空列表: {}", e.getMessage());
+            }
         }
         snaps.add(0, Map.of("time", LocalDateTime.now().toString(), "content", script.getContent(), "label", "润色前"));
         if (snaps.size() > 20) snaps = snaps.subList(0, 20);
-        try { script.setSnapshots(objectMapper.writeValueAsString(snaps)); } catch (Exception ignored) {}
+        try { script.setSnapshots(objectMapper.writeValueAsString(snaps)); } catch (Exception e) {
+            log.warn("[Script] 快照JSON序列化失败: {}", e.getMessage());
+        }
 
         // 调用 LLM 润色
         String result = llmClient.chat(skill, input);

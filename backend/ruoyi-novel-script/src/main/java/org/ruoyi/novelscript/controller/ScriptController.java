@@ -120,6 +120,23 @@ public class ScriptController {
         return scriptService.rollbackSnapshot(scriptId, index);
     }
 
+    /** 最简SSE编码测试：用完全相同的方式写中文，排查是否是 OutputStream 输出路径的问题 */
+    @GetMapping("/sse-test")
+    public void sseTest(HttpServletResponse response) {
+        try {
+            response.setContentType("text/event-stream;charset=UTF-8");
+            response.setHeader("Access-Control-Allow-Origin", "*");
+            response.setBufferSize(0);
+            jakarta.servlet.ServletOutputStream out = response.getOutputStream();
+            String data = "event:start\ndata:你好世界 UTF-8 SSE 编码测试\n\n";
+            out.write(data.getBytes(StandardCharsets.UTF_8));
+            out.flush();
+            response.flushBuffer();
+        } catch (Exception e) {
+            // SSE测试端点静默失败
+        }
+    }
+
     /**
      * SSE 流式生成剧本。
      * 不使用 SseEmitter（Windows 中文 JDK 上 StringHttpMessageConverter 默认 GBK），
@@ -133,21 +150,33 @@ public class ScriptController {
         Map<String, Object> config = (Map<String, Object>) req.getOrDefault("config", Map.of());
         String strategy = (String) config.getOrDefault("strategy", "default");
 
-        response.setContentType("text/event-stream");
-        response.setCharacterEncoding("UTF-8");
+        // 必须单次调用包含 charset，不能分 setContentType + setCharacterEncoding
+        response.setContentType("text/event-stream;charset=UTF-8");
+        response.setHeader("Access-Control-Allow-Origin", "*");
+        // 禁用输出缓冲 — SSE 必须实时推送
+        response.setBufferSize(0);
 
         try {
             jakarta.servlet.ServletOutputStream out = response.getOutputStream();
 
             // 写 SSE 辅助方法：直接写 UTF-8 字节，绕过所有 Spring 编码层
+            // SSE 多行数据：每行以 data: 开头，以 \n\n 结束一个事件
             java.util.function.BiConsumer<String, String> sendSse = (event, data) -> {
                 try {
                     StringBuilder sb = new StringBuilder();
                     if (event != null && !event.isEmpty()) sb.append("event:").append(event).append("\n");
-                    sb.append("data:").append(data != null ? data : "").append("\n\n");
+                    // data 中的 \n 需要展开为多条 data: 行（SSE 标准多行格式）
+                    String safeData = data != null ? data : "";
+                    for (String line : safeData.split("\n", -1)) {
+                        sb.append("data: ").append(line).append("\n");
+                    }
+                    sb.append("\n"); // 空行结束事件
                     out.write(sb.toString().getBytes(StandardCharsets.UTF_8));
                     out.flush();
-                } catch (Exception ignored) {}
+                    response.flushBuffer(); // 强制 Tomcat/Undertow 立即推送
+                } catch (Exception e) {
+                    // SSE发送失败（客户端可能已断开），停止后续写入
+                }
             };
 
             List<NovelEvent> events = eventMapper.selectByProjectId(projectId);
@@ -181,9 +210,8 @@ public class ScriptController {
             sendSse.accept("start", "开始生成第" + epNum + "集...");
             StringBuilder full = new StringBuilder();
             streamingClient.streamChat(skill, input.toString(), chunk -> {
-                String clean = chunk.replaceAll("[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F\\x7F\\u200B-\\u200F\\uFEFF\\u2028\\u2029\\uE000-\\uF8FF]", "");
-                full.append(clean);
-                sendSse.accept("chunk", clean);
+                full.append(chunk);
+                sendSse.accept("chunk", chunk);
             });
             sendSse.accept("done", full.toString());
 
@@ -209,9 +237,12 @@ public class ScriptController {
                     newScript.setContentYaml(YamlScriptUtil.toYamlString(YamlScriptUtil.scriptToYamlMap(newScript)));
                     scriptMapper.insert(newScript);
                 }
-            } catch (Exception ignored) {}
+            } catch (Exception e) {
+                // 保存失败不影响SSE响应，内容已通过流式发送
+                System.err.println("[Script] 流式生成保存失败: " + e.getMessage());
+            }
         } catch (Exception e) {
-            try { response.sendError(500, e.getMessage()); } catch (Exception ignored) {}
+            try { response.sendError(500, e.getMessage()); } catch (Exception ignored2) {}
         }
     }
 
