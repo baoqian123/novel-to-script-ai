@@ -3,6 +3,7 @@ package org.ruoyi.novelscript.agent;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.io.BufferedReader;
@@ -16,16 +17,20 @@ import java.util.function.Consumer;
 
 /**
  * 七牛云 DeepSeek 流式客户端
- * 使用 HttpURLConnection + 逐字节读取 + 手动拆行，彻底规避 BufferedReader 缓冲区边界
- * 切断 UTF-8 多字节字符导致 U+FFFD 乱码的问题。
+ * API 配置从 application-novel-script.yml 读取，不硬编码密钥
  */
 @Slf4j
 @Component
 public class QiniuDeepSeekStreamingClient {
 
-    private static final String URL = "https://api.qnaigc.com/v1/chat/completions";
-    private static final String KEY = "sk-28c8da4b315b409446f7332adadc8a3a118fac0c74cb097d0bce80d223c6499e";
-    private static final String MODEL = "deepseek/deepseek-v4-flash";
+    @Value("${novel-script.deepseek.api-url}")
+    private String apiUrl;
+
+    @Value("${novel-script.deepseek.api-key}")
+    private String apiKey;
+
+    @Value("${novel-script.deepseek.model}")
+    private String model;
 
     private final ObjectMapper om = new ObjectMapper()
         .configure(com.fasterxml.jackson.core.JsonGenerator.Feature.ESCAPE_NON_ASCII, true);
@@ -36,7 +41,7 @@ public class QiniuDeepSeekStreamingClient {
     public void streamChat(String systemPrompt, String userContent, Consumer<String> onChunk) {
         try {
             String body = om.writeValueAsString(Map.of(
-                "model", MODEL,
+                "model", model,
                 "messages", new Object[] {
                     Map.of("role", "system", "content", systemPrompt),
                     Map.of("role", "user", "content", userContent)
@@ -46,11 +51,11 @@ public class QiniuDeepSeekStreamingClient {
                 "stream", true
             ));
 
-            HttpURLConnection conn = (HttpURLConnection) URI.create(URL).toURL().openConnection();
+            HttpURLConnection conn = (HttpURLConnection) URI.create(apiUrl).toURL().openConnection();
             conn.setRequestMethod("POST");
             conn.setRequestProperty("Content-Type", "application/json;charset=UTF-8");
             conn.setRequestProperty("Accept-Charset", "UTF-8");
-            conn.setRequestProperty("Authorization", "Bearer " + KEY);
+            conn.setRequestProperty("Authorization", "Bearer " + apiKey);
             conn.setDoOutput(true);
             conn.setConnectTimeout(10000);
             conn.setReadTimeout(180000);
